@@ -25,6 +25,7 @@ import {
   Menu,
   X,
   Calendar,
+  Sparkles,
 } from "lucide-react";
 import { CycleSwitcher } from "./CycleSwitcher";
 
@@ -55,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Graduation Outcomes (GO)", href: "/go", icon: <GraduationCap size={18} /> },
   { label: "Outreach & Perception", href: "/outreach-perception", icon: <Users size={18} /> },
   { label: "Metrics & Calculations", href: "/metrics", icon: <BarChart3 size={18} /> },
+  { label: "RAG AI Assistant", href: "/rag", icon: <Sparkles size={18} /> },
   { label: "Reports & DCS Export", href: "/reports", icon: <FileText size={18} /> },
   { label: "Upload & Extract Data", href: "/uploads", icon: <UploadCloud size={18} /> },
   { label: "Audit Trail", href: "/audit", icon: <History size={18} /> },

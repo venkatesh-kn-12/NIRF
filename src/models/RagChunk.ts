@@ -17,7 +17,13 @@ export type RagSourceType =
   | "DOCUMENT"
   | "OTHER";
 
-export type RagAccessLevel = "PUBLIC" | "INTERNAL" | "RESTRICTED" | "ADMIN_ONLY";
+export type RagAccessLevel =
+  | "ALL_ROLES"
+  | "FACULTY_AND_ABOVE"
+  | "ADMIN_ONLY"
+  | "PUBLIC"
+  | "INTERNAL"
+  | "RESTRICTED";
 
 export interface IRagChunk extends Document {
   cycleId: string;
@@ -72,8 +78,8 @@ const RagChunkSchema = new Schema<IRagChunk>(
     },
     accessLevel: {
       type: String,
-      enum: ["PUBLIC", "INTERNAL", "RESTRICTED", "ADMIN_ONLY"],
-      default: "INTERNAL",
+      enum: ["ALL_ROLES", "FACULTY_AND_ABOVE", "ADMIN_ONLY", "PUBLIC", "INTERNAL", "RESTRICTED"],
+      default: "ALL_ROLES",
       index: true,
     },
     chunkText: {
