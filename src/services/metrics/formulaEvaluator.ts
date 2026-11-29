@@ -303,11 +303,37 @@ export function evaluateMetric(
         totalApproved,
         inWindowPublicationsCount,
         isZeroDeclared: pubZeroDeclared,
+        conflictWithZeroDeclaration: pubConflict,
         reportingWindowDescription,
         configuredPubTargetPerFaculty = 1.0,
       } = inputs.publicationStats;
       const { regularFacultyCount } = inputs.facultyStats;
       const F = regularFacultyCount;
+
+      // Zero-conflict guard: cannot declare zero while actual publications exist
+      if (pubConflict) {
+        return {
+          metricCode: "PU",
+          parameter: "RP",
+          name: "Combined Metric for Publications (PU)",
+          status: "NOT_COMPUTABLE",
+          maxMarks,
+          result: {
+            rawScore: null,
+            normalisedScore: null,
+            weightedScore: null,
+            maxMarks,
+            trace: {
+              formula: `PU = 35 × min(1.0, P / (F × 3 × ${configuredPubTargetPerFaculty}))`,
+              steps: [
+                { step: "Zero-Conflict Detected", expression: "Zero activity declared but in-window publications exist", value: inWindowPublicationsCount },
+              ],
+              notes: "CONFLICT: Zero publication activity declared but in-window publication records exist. Resolve by revoking the zero declaration or archiving conflicting records.",
+              blockers: ["ZERO_DECLARATION_CONFLICT: Revoke zero declaration or archive conflicting publication records"],
+            },
+          },
+        };
+      }
 
       // Guard: faculty denominator required
       if (F <= 0) {

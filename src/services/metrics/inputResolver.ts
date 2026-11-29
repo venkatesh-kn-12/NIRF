@@ -425,12 +425,17 @@ export async function resolveApprovedMetricInputs(
   for (const [fy, records] of yearRecordsMap.entries()) {
     if (fy !== "UNKNOWN") distinctYears.add(fy);
 
-    // Sum excluded amounts for tracking
+    // Only sum years within the RP reporting window
+    const fyInWindow = fy === "UNKNOWN" || isFinancialYearInWindow(fy, rpWindow);
+
+    // Sum excluded amounts for tracking (regardless of window, for audit)
     for (const r of records) {
       if (r.isExcluded) {
         excludedExpensesTotal += (r.amountInINR || r.amount || 0);
       }
     }
+
+    if (!fyInWindow) continue; // Skip years outside the 3-year window
 
     const nonExcluded = records.filter((r) => !r.isExcluded);
 

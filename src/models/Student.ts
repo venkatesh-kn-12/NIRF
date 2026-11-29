@@ -119,6 +119,10 @@ const StudentSchema = new Schema<IStudent>(
       type: String,
       default: "NOT_PURSUING",
     },
+    tuitionFeeReimbursed: {
+      type: Boolean,
+      default: false,
+    },
     ...commonRecordFieldsDefinition,
   },
   {
