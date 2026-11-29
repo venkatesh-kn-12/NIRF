@@ -7,6 +7,7 @@ export interface IFacultyReportingFact extends Document, ICommonRecordFields {
   facultyId: string;
   name: string;
   email: string;
+  gender?: string;
   designation: string;
   employmentType: "PERMANENT" | "CONTRACT" | "VISITING" | "ADJUNCT";
   isFullTime: boolean;
@@ -47,6 +48,10 @@ const FacultyReportingFactSchema = new Schema<IFacultyReportingFact>(
       required: true,
       trim: true,
       lowercase: true,
+    },
+    gender: {
+      type: String,
+      uppercase: true,
     },
     designation: {
       type: String,

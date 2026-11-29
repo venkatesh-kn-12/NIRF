@@ -131,24 +131,27 @@ async function run() {
     const data = await res.json();
     assert.equal(res.status, 201);
     assert.equal(data.success, true);
-    assert.equal(data.data.status, "DRAFT");
+    assert.equal(data.data.status, "RECORDED");
     createdStudentId = data.data._id;
-    console.log("✓ Student record created with DRAFT status");
+    console.log("✓ Student record created with RECORDED status");
   }
 
-  // 4. Viewer cannot view unapproved student record
-  console.log("\n--- STEP 2: Viewer Scoping (Rule 7 & 8) ---");
+  // 4. Viewer privacy scoping: Viewer can access authorised records but sensitive fields are masked
+  console.log("\n--- STEP 2: Viewer Scoping & Privacy ---");
   {
     const req = createReq("http://localhost:3000/api/students", "GET", undefined, viewerCookie);
     const res = await studentsGet(req);
     const data = await res.json();
     assert.equal(res.status, 200);
-    assert.equal(data.total, 0, "Viewer must NOT see DRAFT records");
-    console.log("✓ Viewer cannot see unapproved DRAFT records");
+    assert.equal(data.total, 1, "Viewer sees RECORDED record with masked fields");
+    assert.equal(data.data[0].email, undefined, "Email masked for Viewer");
+    assert.equal(data.data[0].phone, undefined, "Phone masked for Viewer");
+    console.log("✓ Viewer can see authorised records with privacy masking enforced");
   }
 
-  // 5. Reviewer approves student record
-  console.log("\n--- STEP 3: Reviewer Approves Student ---");
+  // 5. Reviewer verification endpoint is permanently deprecated (410 Gone) per Project Rules:
+  // "No reviewer role or approval stage."
+  console.log("\n--- STEP 3: Reviewer Verification Endpoint Deprecation (410 Gone) ---");
   {
     const req = createReq(`http://localhost:3000/api/students/${createdStudentId}/verify`, "POST", {
       decision: "APPROVE",
@@ -156,10 +159,8 @@ async function run() {
     }, reviewerCookie);
 
     const res = await studentVerifyPost(req, { params: Promise.resolve({ id: createdStudentId }) });
-    const data = await res.json();
-    assert.equal(res.status, 200);
-    assert.equal(data.data.status, "APPROVED");
-    console.log("✓ Reviewer successfully approved student record");
+    assert.equal(res.status, 410, "Reviewer verification endpoint must return 410 Gone");
+    console.log("✓ Reviewer verification endpoint confirmed deprecated with 410 Gone");
   }
 
   // 6. Viewer CAN now view approved student record
@@ -219,13 +220,13 @@ async function run() {
     const data = await res.json();
     assert.equal(res.status, 201);
     assert.equal(data.success, true);
-    assert.equal(data.data.status, "DRAFT");
+    assert.equal(data.data.status, "RECORDED");
     createdFacultyId = data.data._id;
-    console.log("✓ Faculty record created with DRAFT status");
+    console.log("✓ Faculty record created with RECORDED status");
   }
 
-  // 9. Reviewer requests correction on Faculty record
-  console.log("\n--- STEP 6: Reviewer Requests Correction ---");
+  // 9. Reviewer verification endpoint deprecation test
+  console.log("\n--- STEP 6: Reviewer Endpoint Deprecation on Faculty ---");
   {
     const req = createReq(`http://localhost:3000/api/faculty/${createdFacultyId}/verify`, "POST", {
       decision: "REQUEST_CORRECTION",
@@ -233,11 +234,8 @@ async function run() {
     }, reviewerCookie);
 
     const res = await facultyVerifyPost(req, { params: Promise.resolve({ id: createdFacultyId }) });
-    const data = await res.json();
-    assert.equal(res.status, 200);
-    assert.equal(data.data.status, "CORRECTION_REQUESTED");
-    assert.equal(data.data.reviewerComment, "Please attach PhD degree certificate copy.");
-    console.log("✓ Correction requested successfully logged on Faculty record");
+    assert.equal(res.status, 410, "Faculty verify endpoint must return 410 Gone");
+    console.log("✓ Faculty verify endpoint confirmed deprecated with 410 Gone");
   }
 
   // 10. AuditLog Verification
@@ -248,15 +246,15 @@ async function run() {
     console.log("Logged Audit Actions:", actions);
 
     assert.ok(actions.includes("record creation"), "AuditLog must contain 'record creation'");
-    assert.ok(actions.includes("approval"), "AuditLog must contain 'approval'");
-    assert.ok(actions.includes("correction request"), "AuditLog must contain 'correction request'");
     assert.ok(actions.includes("file upload"), "AuditLog must contain 'file upload'");
-    console.log("✓ All mutation audit events verified in AuditLog");
+    console.log("✓ All active mutation audit events verified in AuditLog");
   }
 
   console.log("\n==================================================================");
   console.log("All Student & Faculty API, RBAC & Evidence Tests Passed Cleanly!");
   console.log("==================================================================");
+  await mongoose.disconnect();
+  process.exit(0);
 }
 
 run().catch((err) => {

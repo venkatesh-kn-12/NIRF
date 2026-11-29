@@ -264,7 +264,32 @@ export async function resolveApprovedMetricInputs(
     studentBlockers.push("SANCTIONED_INTAKE_STATIC_FALLBACK: Using DepartmentConfig static intake instead of approved cohort-wise EOA records");
   }
 
-  const totalApprovedStudents = students.length;
+  // Active student reference population:
+  // For MCA 2-year PG, students active in academicYear YYYY-YY are those enrolled in:
+  // 1. Year 1 cohort: admissionYear === baseYear (batch: `${baseYear}-${baseYear + 2}`)
+  // 2. Year 2 cohort: admissionYear === baseYear - 1 (batch: `${baseYear - 1}-${baseYear + 1}`)
+  // Graduated or future cohorts are excluded from active enrollment and diversity N.
+  const activeBatches = new Set([
+    `${baseYear - 1}-${baseYear + 1}`,
+    `${baseYear}-${baseYear + 2}`,
+  ]);
+
+  const activeStudents = students.filter((s) => {
+    // If student has explicit batch, check active batches
+    if (s.batch && activeBatches.has(s.batch.trim())) return true;
+    // Check admission year
+    if (s.admissionYear === baseYear || s.admissionYear === baseYear - 1) return true;
+    // Check graduation year (graduating in baseYear+1 or baseYear+2)
+    const gradYr = (s as any).expectedGraduationYear || (s as any).graduationYear;
+    if (gradYr === baseYear + 1 || gradYr === baseYear + 2) return true;
+    // Fallback: if single academicYear record matching
+    if ((s as any).academicYear === academicYear && (s as any).currentStatus !== "GRADUATED") return true;
+    return false;
+  });
+
+  const studentsToEvaluate = activeStudents.length > 0 ? activeStudents : students;
+
+  const totalApprovedStudents = studentsToEvaluate.length;
   if (totalApprovedStudents === 0) {
     if (pendingStudentsCount > 0) {
       studentBlockers.push(`STUDENTS_PENDING_APPROVAL: ${pendingStudentsCount} student records submitted awaiting verification`);
@@ -290,7 +315,7 @@ export async function resolveApprovedMetricInputs(
   let menStudentsCount = 0;
   let unknownGenderStudentsCount = 0;
 
-  for (const s of students) {
+  for (const s of studentsToEvaluate) {
     const prog = (s.programme || "").toUpperCase();
     if (prog.includes("PHD") || prog.includes("DOCTOR")) {
       if (!doctoralStatements) phdEnrolled++;
@@ -323,7 +348,7 @@ export async function resolveApprovedMetricInputs(
 
   const womenStudentsPercentage =
     totalApprovedStudents > 0
-      ? Math.round((womenStudentsCount / totalApprovedStudents) * 1000) / 10
+      ? (womenStudentsCount / totalApprovedStudents) * 100
       : 0;
 
   // 3. Faculty Analytics (FSR, FQE, WD)
@@ -336,6 +361,14 @@ export async function resolveApprovedMetricInputs(
   let expAbove15 = 0;
   let womenFacultyCount = 0;
   let ineligibleFacultyCount = 0;
+
+  // Map faculty gender by facultyId for reliable lookup
+  const facultyGenderMap = new Map<string, string>();
+  for (const f of faculty) {
+    const g = (f as any).gender || (f as any).sex || "";
+    facultyGenderMap.set(f.facultyId, g.toUpperCase());
+    if (f._id) facultyGenderMap.set(f._id.toString(), g.toUpperCase());
+  }
 
   if (totalApprovedFaculty === 0) {
     if (pendingFacultyCount > 0) {
@@ -362,7 +395,8 @@ export async function resolveApprovedMetricInputs(
       else if (fact.experienceBracket === "EIGHT_TO_15") exp8To15++;
       else expAbove15++;
 
-      if ((fact as any).gender === "FEMALE") womenFacultyCount++;
+      const g = (fact as any).gender || facultyGenderMap.get(fact.facultyId) || (fact.faculty ? facultyGenderMap.get(fact.faculty.toString()) : "") || "";
+      if (g === "FEMALE" || g === "F") womenFacultyCount++;
     }
   } else {
     for (const f of faculty) {
@@ -421,6 +455,7 @@ export async function resolveApprovedMetricInputs(
   }
 
   const distinctYears = new Set<string>();
+  const inWindowYears = new Set<string>();
 
   for (const [fy, records] of yearRecordsMap.entries()) {
     if (fy !== "UNKNOWN") distinctYears.add(fy);
@@ -436,6 +471,7 @@ export async function resolveApprovedMetricInputs(
     }
 
     if (!fyInWindow) continue; // Skip years outside the 3-year window
+    if (fy !== "UNKNOWN") inWindowYears.add(fy);
 
     const nonExcluded = records.filter((r) => !r.isExcluded);
 
@@ -453,25 +489,21 @@ export async function resolveApprovedMetricInputs(
     }
   }
 
-  const reportingYears = Array.from(distinctYears);
+  const reportingYears = Array.from(inWindowYears);
   const reportingYearsCount = reportingYears.length;
   if (reportingYearsCount < 3 && totalApprovedFinance > 0) {
-    financeBlockers.push(`INCOMPLETE_REPORTING_YEARS: NIRF requires 3 consecutive financial years; only ${reportingYearsCount} year(s) found (${reportingYears.join(", ")})`);
+    financeBlockers.push(`INCOMPLETE_REPORTING_YEARS: NIRF requires 3 consecutive financial years; only ${reportingYearsCount} year(s) found in window (${reportingYears.join(", ")})`);
   }
 
-  const yearsCount = Math.max(1, reportingYearsCount || 1);
+  const yearsCount = Math.max(1, reportingYearsCount || rpWindow.yearsCount || 3);
   const totalStudentBody = enrolledStudents + phdEnrolled;
   const studentDenominator = Math.max(1, totalStudentBody);
 
   const annualCapital = capitalExpenditureTotal / yearsCount;
   const annualOperational = operationalExpenditureTotal / yearsCount;
 
-  const capitalExpenditurePerStudent = Math.round(
-    annualCapital / studentDenominator
-  );
-  const operationalExpenditurePerStudent = Math.round(
-    annualOperational / studentDenominator
-  );
+  const capitalExpenditurePerStudent = annualCapital / studentDenominator;
+  const operationalExpenditurePerStudent = annualOperational / studentDenominator;
 
   // 5. Research & IPR Analytics (PU, QP, IPR, FPPP)
   // —— Publications ——
@@ -540,11 +572,11 @@ export async function resolveApprovedMetricInputs(
   const distinctQ1Q2Count = distinctQ1Q2PubIds.size;
   const hasCitationData = citationCoveredCount > 0;
   const citationCoveragePercent = inWindowPublicationsCount > 0
-    ? Math.round((citationCoveredCount / inWindowPublicationsCount) * 1000) / 10
+    ? (citationCoveredCount / inWindowPublicationsCount) * 100
     : 0;
   const hasQuartileData = quartileCoveredCount > 0;
   const quartileCoveragePercent = inWindowPublicationsCount > 0
-    ? Math.round((quartileCoveredCount / inWindowPublicationsCount) * 1000) / 10
+    ? (quartileCoveredCount / inWindowPublicationsCount) * 100
     : 0;
 
   // Zero declaration conflict check for publications
@@ -646,8 +678,8 @@ export async function resolveApprovedMetricInputs(
   const N = rpWindow.yearsCount; // 3
 
   // Annual per-faculty figures (divide by N=3 and faculty count F)
-  const researchFundingAnnualPerFaculty = Math.round(researchFundingTotal / N / facultyDenominator);
-  const consultancyAnnualPerFaculty = Math.round(consultancyTotal / N / facultyDenominator);
+  const researchFundingAnnualPerFaculty = researchFundingTotal / N / facultyDenominator;
+  const consultancyAnnualPerFaculty = consultancyTotal / N / facultyDenominator;
 
   // Keep backward-compatible names for existing rawSnapshot usage
   const researchFundingPerFaculty = researchFundingAnnualPerFaculty;
@@ -662,12 +694,24 @@ export async function resolveApprovedMetricInputs(
   // 6. Graduation & Placement Analytics (GPH, GUE, GMS, GPHD)
   const goWindow = getGOReportingWindow(academicYear);
   const totalApprovedGradOutcomes = gradOutcomes.length;
+
+  // Filter graduation outcomes to GO window cohorts
+  const goWindowBatchSet = new Set(goWindow.cohortBatches);
+  const goWindowGradYearSet = new Set(goWindow.graduatingYears);
+
+  const windowedGradOutcomes = gradOutcomes.filter((go) => {
+    if (go.batch && goWindowBatchSet.has(go.batch.trim())) return true;
+    const gy = (go as any).graduationYear;
+    if (gy && goWindowGradYearSet.has(gy)) return true;
+    return false;
+  });
+
   let totalEligibleGraduates = 0;
   let totalGraduatesInStipulatedTime = 0;
   let aggregateHigherStudies = 0;
   const cohortsCoveredSet = new Set<string>();
 
-  for (const go of gradOutcomes) {
+  for (const go of windowedGradOutcomes) {
     totalEligibleGraduates += go.eligibleGraduates || 0;
     totalGraduatesInStipulatedTime += go.graduatesInStipulatedTime || 0;
     if (go.higherStudiesCount) aggregateHigherStudies += go.higherStudiesCount;
@@ -676,12 +720,20 @@ export async function resolveApprovedMetricInputs(
 
   const stipulatedGraduationRate =
     totalEligibleGraduates > 0
-      ? Math.round((totalGraduatesInStipulatedTime / totalEligibleGraduates) * 1000) / 10
+      ? (totalGraduatesInStipulatedTime / totalEligibleGraduates) * 100
       : 0;
 
   // Placements & Higher Studies Deduplication
   // Each student must be uniquely counted in positive outcomes
+  // Filter placements to GO window graduating cohorts
   const totalApprovedPlacements = placements.length;
+  const windowedPlacements = placements.filter((pl) => {
+    const batch = ((pl as any).batch || "").trim();
+    if (batch && goWindowBatchSet.has(batch)) return true;
+    const gy = (pl as any).graduationYear;
+    if (gy && goWindowGradYearSet.has(gy)) return true;
+    return false;
+  });
   const studentOutcomeMap = new Map<
     string,
     {
@@ -692,7 +744,7 @@ export async function resolveApprovedMetricInputs(
     }
   >();
 
-  for (const pl of placements) {
+  for (const pl of windowedPlacements) {
     const studentRef = (pl.studentReference || pl._id.toString()).trim();
     if (!studentOutcomeMap.has(studentRef)) {
       studentOutcomeMap.set(studentRef, {
@@ -747,11 +799,11 @@ export async function resolveApprovedMetricInputs(
 
   const placementEligible = totalEligibleGraduates > 0 ? totalEligibleGraduates : Math.max(1, uniquePositiveOutcomesCount);
   const placementPercentage =
-    placementEligible > 0 ? Math.round((placedCount / placementEligible) * 1000) / 10 : 0;
+    placementEligible > 0 ? (placedCount / placementEligible) * 100 : 0;
   const higherStudiesPercentage =
-    placementEligible > 0 ? Math.round((higherStudiesCount / placementEligible) * 1000) / 10 : 0;
+    placementEligible > 0 ? (higherStudiesCount / placementEligible) * 100 : 0;
   const positiveOutcomeRate =
-    placementEligible > 0 ? Math.round((uniquePositiveOutcomesCount / placementEligible) * 1000) / 10 : 0;
+    placementEligible > 0 ? (uniquePositiveOutcomesCount / placementEligible) * 100 : 0;
 
   // True median salary
   let medianSalary = 0;
@@ -761,7 +813,7 @@ export async function resolveApprovedMetricInputs(
     medianSalary =
       qualifyingSalaries.length % 2 !== 0
         ? qualifyingSalaries[mid]
-        : Math.round((qualifyingSalaries[mid - 1] + qualifyingSalaries[mid]) / 2);
+        : (qualifyingSalaries[mid - 1] + qualifyingSalaries[mid]) / 2;
   }
 
   // Doctoral Awards (GPHD)
@@ -775,7 +827,7 @@ export async function resolveApprovedMetricInputs(
       doctoralAwardsInWindow++;
     }
   }
-  const avgDoctoralAwardsPerYear = Math.round((doctoralAwardsInWindow / 3) * 100) / 100;
+  const avgDoctoralAwardsPerYear = doctoralAwardsInWindow / 3;
 
   // Zero Declarations for GO
   const isZeroPlacementsDeclared = zeroDeclarations.has("PLACEMENTS");
@@ -813,10 +865,10 @@ export async function resolveApprovedMetricInputs(
   const economicallyChallengedCount = fullTuitionSupportedStudentsCount;
   const feeReimbursementPercentage =
     totalApprovedStudents > 0
-      ? Math.round((fullTuitionSupportedStudentsCount / totalApprovedStudents) * 1000) / 10
+      ? (fullTuitionSupportedStudentsCount / totalApprovedStudents) * 100
       : 0;
 
-  // PCS Campus Accessibility Checklist
+  // PCS Campus Accessibility Checklist: resolved for the cycle's reference academicYear
   let hasFacilityChecklist = false;
   let availableFacilitiesCount = 0;
   let notApplicableFacilitiesCount = 0;
@@ -828,18 +880,42 @@ export async function resolveApprovedMetricInputs(
     "directional_signage",
   ];
 
-  const accessibilityRecords = outreach.filter((o) => o.recordType === "ACCESSIBILITY");
+  const yearAccessibilityRecords = outreach.filter(
+    (o) => o.recordType === "ACCESSIBILITY" && (o.academicYear === academicYear || !(o as any).academicYear)
+  );
+  const accessibilityRecords =
+    yearAccessibilityRecords.length > 0
+      ? yearAccessibilityRecords
+      : outreach.filter((o) => o.recordType === "ACCESSIBILITY");
+
   if (accessibilityRecords.length > 0) {
     hasFacilityChecklist = true;
+    const facilityStatusMap = new Map<string, string>();
     for (const rec of accessibilityRecords) {
-      if (rec.facilityStatus === "AVAILABLE" || (rec.aggregateCount && rec.aggregateCount > 0)) {
-        availableFacilitiesCount++;
-      } else if (rec.facilityStatus === "NOT_APPLICABLE") {
-        notApplicableFacilitiesCount++;
+      if ((rec as any).facilityId) {
+        facilityStatusMap.set((rec as any).facilityId, rec.facilityStatus || "AVAILABLE");
       }
     }
-    if (accessibilityRecords.some((r) => r.aggregateCount && r.aggregateCount >= 20)) {
-      availableFacilitiesCount = 5;
+
+    if (facilityStatusMap.size > 0) {
+      for (const [_, status] of facilityStatusMap.entries()) {
+        if (status === "AVAILABLE") {
+          availableFacilitiesCount++;
+        } else if (status === "NOT_APPLICABLE") {
+          notApplicableFacilitiesCount++;
+        }
+      }
+    } else {
+      for (const rec of accessibilityRecords) {
+        if (rec.facilityStatus === "AVAILABLE" || (rec.aggregateCount && rec.aggregateCount > 0)) {
+          availableFacilitiesCount++;
+        } else if (rec.facilityStatus === "NOT_APPLICABLE") {
+          notApplicableFacilitiesCount++;
+        }
+      }
+      if (accessibilityRecords.some((r) => r.aggregateCount && r.aggregateCount >= 20)) {
+        availableFacilitiesCount = 5;
+      }
     }
   } else if (deptConfig?.facilityChecklist) {
     const chk = deptConfig.facilityChecklist;
@@ -852,7 +928,7 @@ export async function resolveApprovedMetricInputs(
 
   const applicableFacilitiesCount = Math.max(1, 5 - notApplicableFacilitiesCount);
   const physicallyChallengedFacilityScore = hasFacilityChecklist
-    ? Math.round((availableFacilitiesCount / applicableFacilitiesCount) * 20 * 100) / 100
+    ? (availableFacilitiesCount / applicableFacilitiesCount) * 20
     : 0;
   const physicallyChallengedFacilitiesVerified = hasFacilityChecklist && availableFacilitiesCount > 0;
 
@@ -877,7 +953,7 @@ export async function resolveApprovedMetricInputs(
   const hasSurveyResponses = surveyRatings.length > 0;
   const surveyResponseCount = surveyRatings.length;
   const surveyMeanRating = hasSurveyResponses
-    ? Math.round((surveyRatings.reduce((a, b) => a + b, 0) / surveyRatings.length) * 100) / 100
+    ? surveyRatings.reduce((a, b) => a + b, 0) / surveyRatings.length
     : 0;
 
   // Build immutable snapshot object

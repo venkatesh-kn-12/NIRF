@@ -33,23 +33,17 @@ export function getRPReportingWindow(academicYear = "2024-25"): RPReportingWindo
   const startYearMatch = academicYear.match(/^(\d{4})/);
   const baseEndYear = startYearMatch ? parseInt(startYearMatch[1], 10) : 2024;
 
-  // Standard NIRF 3-calendar-year window preceding the assessment cycle:
-  // e.g., for AY 2024-25, evaluation covers calendar years (baseEndYear - 3) to (baseEndYear - 1) = [2021, 2022, 2023].
-  // However, for ongoing department simulations including recent work, we support up to baseEndYear (2024).
-  const startCalYear = baseEndYear - 3; // e.g. 2021
-  const endCalYear = baseEndYear;     // e.g. 2024 (inclusive of latest year)
-  
-  const calendarYears: number[] = [];
-  for (let y = startCalYear; y <= endCalYear; y++) {
-    calendarYears.push(y);
-  }
+  // Exactly 3 calendar years ending at baseEndYear (e.g. 2024 -> [2022, 2023, 2024])
+  const startCalYear = baseEndYear - 2;
+  const endCalYear = baseEndYear;
 
-  // Financial years covering the 3-year window
+  const calendarYears: number[] = [startCalYear, startCalYear + 1, endCalYear];
+
+  // Exactly 3 financial years ending at academicYear
   const financialYears = [
-    `${startCalYear}-${String(startCalYear + 1).slice(-2)}`, // e.g. 2021-22
-    `${startCalYear + 1}-${String(startCalYear + 2).slice(-2)}`, // e.g. 2022-23
-    `${startCalYear + 2}-${String(startCalYear + 3).slice(-2)}`, // e.g. 2023-24
-    `${baseEndYear}-${String(baseEndYear + 1).slice(-2)}`,       // e.g. 2024-25
+    `${startCalYear}-${String(startCalYear + 1).slice(-2)}`, // e.g. 2022-23
+    `${startCalYear + 1}-${String(startCalYear + 2).slice(-2)}`, // e.g. 2023-24
+    `${baseEndYear}-${String(baseEndYear + 1).slice(-2)}`, // e.g. 2024-25
   ];
 
   const startDate = new Date(Date.UTC(startCalYear, 0, 1, 0, 0, 0, 0));
@@ -63,7 +57,7 @@ export function getRPReportingWindow(academicYear = "2024-25"): RPReportingWindo
     endDate,
     calendarYears,
     financialYears,
-    yearsCount: 3, // N = 3 years NIRF normalisation divisor
+    yearsCount: 3, // Exactly 3 years
     description: `3-Year Window (${startCalYear}–${endCalYear} / FYs ${financialYears[0]} to ${financialYears[financialYears.length - 1]})`,
   };
 }

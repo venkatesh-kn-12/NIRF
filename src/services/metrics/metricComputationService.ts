@@ -153,8 +153,8 @@ export async function runDeterministicMetricComputation(
     } else if (hasUncomputable) {
       paramStatus = "NOT_COMPUTABLE";
     } else {
-      finalRawScore = Math.round(paramRawScore * 100) / 100;
-      weightedScore = Math.round(finalRawScore * pConfig.weight * 100) / 100;
+      finalRawScore = paramRawScore;
+      weightedScore = finalRawScore * pConfig.weight;
       totalComputedWeightedSum += weightedScore;
       totalWeightSum += pConfig.weight;
     }
@@ -167,13 +167,13 @@ export async function runDeterministicMetricComputation(
       maxMarks: pConfig.maxMarks,
       status: paramStatus,
       subMetrics,
-      indicativeComputedSum: Math.round(paramRawScore * 100) / 100, // Preserved for transparency
+      indicativeComputedSum: paramRawScore, // Preserved unrounded
     };
   }
 
   // Authoritative overall score exists ONLY if all sub-metrics across all parameters are COMPUTED
   const allParametersComputed = Object.values(parameterScores).every((p: any) => p.status === "COMPUTED");
-  const overallIndicativeScore = allParametersComputed ? Math.round(totalComputedWeightedSum * 100) / 100 : null;
+  const overallIndicativeScore = allParametersComputed ? totalComputedWeightedSum : null;
 
   // 4. Counts breakdown
   const counts = {
@@ -226,7 +226,7 @@ export async function runDeterministicMetricComputation(
     ? "PENDING_INPUT"
     : "AWAITING_SOURCE";
 
-  const partialWeightedSubtotal = Math.round(totalComputedWeightedSum * 100) / 100;
+  const partialWeightedSubtotal = totalComputedWeightedSum;
 
   // Persist overall aggregate indicator
   const overallDoc = await MetricResult.create({

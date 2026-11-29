@@ -228,7 +228,8 @@ async function runTests() {
     assert.equal(hasPermission("FACULTY_CONTRIBUTOR", "evidence:upload"), true);
     assert.equal(hasPermission("FACULTY_CONTRIBUTOR", "records:archive_own"), true);
     assert.equal(hasPermission("FACULTY_CONTRIBUTOR", "records:delete"), false);
-    assert.equal(hasPermission("FACULTY_CONTRIBUTOR", "metrics:calculate"), false);
+    // Project Rule: Faculty/Admin can enter authorised records and calculate
+    assert.equal(hasPermission("FACULTY_CONTRIBUTOR", "metrics:calculate"), true);
 
     // VIEWER: read-only access to approved data and dashboards
     assert.equal(hasRole("VIEWER", ["VIEWER"]), true);

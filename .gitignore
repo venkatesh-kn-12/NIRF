@@ -11,9 +11,8 @@
 
 # Environment and Secret Files
 .env
-.env*.local
-.env.production
-.env.development
+.env*
+!.env.example
 *.pem
 
 # Testing and Test Suites (Tests not needed for hosting)
@@ -49,10 +48,14 @@ VERSION
 *.tsbuildinfo
 next-env.d.ts
 
-# OS & Logs
+# OS, Logs & Dumps
 .DS_Store
 Thumbs.db
 *.log
+logs/
+dumps/
+*.dump
+.vscode/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

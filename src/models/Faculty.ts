@@ -8,6 +8,7 @@ export interface IFaculty extends Document, ICommonRecordFields {
   facultyId: string;
   name: string;
   email: string;
+  gender?: "MALE" | "FEMALE" | "OTHER" | string;
   designation: string;
   employmentType: EmploymentType;
   highestQualification: string;
@@ -39,6 +40,12 @@ const FacultySchema = new Schema<IFaculty>(
       required: [true, "Email address is required"],
       lowercase: true,
       trim: true,
+    },
+    gender: {
+      type: String,
+      enum: ["MALE", "FEMALE", "TRANSGENDER", "OTHER"],
+      uppercase: true,
+      default: "MALE",
     },
     designation: {
       type: String,

@@ -12,7 +12,7 @@ export interface EvaluatedMetricOutput {
 }
 
 function round2(num: number): number {
-  return Math.round(num * 100) / 100;
+  return num;
 }
 
 export function evaluateMetric(
@@ -1396,7 +1396,7 @@ export function evaluateMetric(
       const denom = applicableFacilitiesCount > 0 ? applicableFacilitiesCount : 5;
       const availCount = availableFacilitiesCount !== undefined
         ? availableFacilitiesCount
-        : Math.round((physicallyChallengedFacilityScore / 20) * denom);
+        : (physicallyChallengedFacilityScore / 20) * denom;
 
       const ratio = round2(availCount / denom);
       const rawScore = round2(Math.min(20, 20 * ratio));

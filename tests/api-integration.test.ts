@@ -284,10 +284,13 @@ async function runApiTests() {
 
   console.log("\n--- STEP 9: RBAC on Metric Calculation ---");
   {
-    // Contributor CANNOT calculate metrics
-    const contribCalcReq = createReq("http://localhost:3000/api/metrics/calculate", "POST", {}, contributorCookie);
+    // Contributor (Faculty) CAN calculate metrics per Project Rules
+    const contribCalcReq = createReq("http://localhost:3000/api/metrics/calculate", "POST", {
+      academicYear: "2023-24",
+      parameter: "ALL",
+    }, contributorCookie);
     const contribCalcRes = await calculateMetricsPost(contribCalcReq);
-    assert.equal(contribCalcRes.status, 403);
+    assert.equal(contribCalcRes.status, 200);
 
     // Reviewer CANNOT calculate metrics
     const revCalcReq = createReq("http://localhost:3000/api/metrics/calculate", "POST", {}, reviewerCookie);
