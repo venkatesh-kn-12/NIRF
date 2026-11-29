@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { SidebarLayout } from "@/components/SidebarLayout";
 import { CsvImportModal } from "@/components/CsvImportModal";
+import { useCycle } from "@/context/CycleContext";
 import {
   Shield,
   Download,
@@ -45,6 +46,7 @@ interface SanctionedIntakeRecord {
 
 export default function IntakePage() {
   const router = useRouter();
+  const { activeCycle } = useCycle();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<SanctionedIntakeRecord[]>([]);
@@ -53,16 +55,23 @@ export default function IntakePage() {
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [selectedRevisionHistory, setSelectedRevisionHistory] = useState<SanctionedIntakeRecord | null>(null);
 
-  // Form State
+  // Form State initialized to activeCycle
   const [showAddForm, setShowAddForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [formCohortYear, setFormCohortYear] = useState("2024-2026");
-  const [formIntakeYear, setFormIntakeYear] = useState("2024");
+  const [formCohortYear, setFormCohortYear] = useState(activeCycle.defaultBatch);
+  const [formIntakeYear, setFormIntakeYear] = useState(String(activeCycle.defaultIntakeYear));
   const [formApprovedIntake, setFormApprovedIntake] = useState("60");
   const [formAuthority, setFormAuthority] = useState<string>("AICTE");
   const [formOrderNumber, setFormOrderNumber] = useState("");
-  const [formEffectiveYear, setFormEffectiveYear] = useState("2024-25");
+  const [formEffectiveYear, setFormEffectiveYear] = useState(activeCycle.academicYear);
   const [formRevisionReason, setFormRevisionReason] = useState("");
+
+  // Update default form inputs whenever user switches active cycle
+  useEffect(() => {
+    setFormCohortYear(activeCycle.defaultBatch);
+    setFormIntakeYear(String(activeCycle.defaultIntakeYear));
+    setFormEffectiveYear(activeCycle.academicYear);
+  }, [activeCycle]);
 
   const isAdmin = currentUser?.role === "DEPARTMENT_ADMIN";
 

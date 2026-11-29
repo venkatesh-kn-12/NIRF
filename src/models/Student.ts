@@ -22,6 +22,7 @@ export interface IStudent extends Document, ICommonRecordFields {
   expectedGraduationYear: number;
   actualGraduationYear?: number | null;
   higherStudiesStatus: string;
+  tuitionFeeReimbursed?: boolean;
 }
 
 const StudentSchema = new Schema<IStudent>(

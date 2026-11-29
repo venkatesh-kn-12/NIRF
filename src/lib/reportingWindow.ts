@@ -142,6 +142,80 @@ export function getGOReportingWindow(academicYear = "2024-25"): GOReportingWindo
 
 export type SimulationPolicy = "COMPLETED_BASELINE" | "CURRENT_PROVISIONAL";
 
+export interface CycleDefinition {
+  id: string; // e.g. "cycle-2024", "cycle-2025", "cycle-2026", "cycle-2027"
+  label: string; // e.g. "NIRF 2024 (AY 2022-23)", "NIRF 2027 Provisional (AY 2025-26)"
+  nirfYear: number;
+  academicYear: string; // "2022-23", "2023-24", "2024-25", "2025-26"
+  policy: SimulationPolicy;
+  isProvisional: boolean;
+  statusTag: "HISTORICAL_1" | "HISTORICAL_2" | "CURRENT_COMPLETED" | "CURRENT_PROVISIONAL";
+  description: string;
+  defaultIntakeYear: number;
+  defaultBatch: string;
+  defaultFinancialYear: string;
+  defaultCalendarYear: number;
+}
+
+export const NIRF_CYCLES: CycleDefinition[] = [
+  {
+    id: "cycle-2024",
+    label: "NIRF 2024 (AY 2022-23)",
+    nirfYear: 2024,
+    academicYear: "2022-23",
+    policy: "COMPLETED_BASELINE",
+    isProvisional: false,
+    statusTag: "HISTORICAL_1",
+    description: "Historical Cycle 1: Completed baseline for Academic Year 2022-23 (2 years prior).",
+    defaultIntakeYear: 2022,
+    defaultBatch: "2021-2023",
+    defaultFinancialYear: "2022-23",
+    defaultCalendarYear: 2022,
+  },
+  {
+    id: "cycle-2025",
+    label: "NIRF 2025 (AY 2023-24)",
+    nirfYear: 2025,
+    academicYear: "2023-24",
+    policy: "COMPLETED_BASELINE",
+    isProvisional: false,
+    statusTag: "HISTORICAL_2",
+    description: "Historical Cycle 2: Completed baseline for Academic Year 2023-24 (1 year prior).",
+    defaultIntakeYear: 2023,
+    defaultBatch: "2022-2024",
+    defaultFinancialYear: "2023-24",
+    defaultCalendarYear: 2023,
+  },
+  {
+    id: "cycle-2026",
+    label: "NIRF 2026 (AY 2024-25)",
+    nirfYear: 2026,
+    academicYear: "2024-25",
+    policy: "COMPLETED_BASELINE",
+    isProvisional: false,
+    statusTag: "CURRENT_COMPLETED",
+    description: "Cycle 3: Official completed baseline for AY 2024-25.",
+    defaultIntakeYear: 2024,
+    defaultBatch: "2023-2025",
+    defaultFinancialYear: "2024-25",
+    defaultCalendarYear: 2024,
+  },
+  {
+    id: "cycle-2027",
+    label: "NIRF 2027 Provisional (AY 2025-26)",
+    nirfYear: 2027,
+    academicYear: "2025-26",
+    policy: "CURRENT_PROVISIONAL",
+    isProvisional: true,
+    statusTag: "CURRENT_PROVISIONAL",
+    description: "Cycle 4 (Provisional): Ongoing/upcoming cycle for AY 2025-26 as of Nov 2026. Evaluates provisional records up to cutoff.",
+    defaultIntakeYear: 2025,
+    defaultBatch: "2024-2026",
+    defaultFinancialYear: "2025-26",
+    defaultCalendarYear: 2025,
+  },
+];
+
 export interface ScoreYearConfig {
   scoringYear: number;
   academicYear: string;
@@ -157,36 +231,39 @@ export interface ScoreYearConfig {
 }
 
 /**
- * Resolves scoring year policy parameters for MCA NIRF 2026 simulator.
- * - Policy A (COMPLETED_BASELINE): Evaluates completed 3-year baseline (e.g. 2023, 2024, 2025).
- * - Policy B (CURRENT_PROVISIONAL): Evaluates up to cutoff date in 2026 with a provisional status banner.
+ * Resolves scoring year policy parameters for MCA NIRF simulator.
+ * Supports all cycles:
+ * - 2024 (AY 2022-23 Completed)
+ * - 2025 (AY 2023-24 Completed)
+ * - 2026 (AY 2024-25 Completed Baseline or Provisional)
+ * - 2027 (AY 2025-26 Current Provisional as of Nov 29, 2026)
  */
 export function getScoreYearConfig(
   scoringYear = 2026,
   policy: SimulationPolicy = "COMPLETED_BASELINE",
   academicYear = "2024-25",
-  provisionalCutoffDate = "2026-02-28"
+  provisionalCutoffDate = "2026-11-29"
 ): ScoreYearConfig {
-  const isProvisional = policy === "CURRENT_PROVISIONAL";
+  const isProvisional = policy === "CURRENT_PROVISIONAL" || academicYear === "2025-26";
   const startYearMatch = academicYear.match(/^(\d{4})/);
   const baseYear = startYearMatch ? parseInt(startYearMatch[1], 10) : 2024;
 
-  const applicableIntakeYears = [baseYear - 1, baseYear]; // e.g. [2023, 2024]
+  const applicableIntakeYears = [baseYear - 1, baseYear];
   const applicableCohorts = [
-    `${baseYear - 1}-${baseYear + 1}`, // 2023-2025
-    `${baseYear}-${baseYear + 2}`,     // 2024-2026
+    `${baseYear - 1}-${baseYear + 1}`,
+    `${baseYear}-${baseYear + 2}`,
   ];
 
+  // RP 3-calendar-year window preceding or up to cutoff
   const rpCalendarYears = isProvisional
-    ? [scoringYear - 2, scoringYear - 1, scoringYear] // [2024, 2025, 2026]
-    : [scoringYear - 3, scoringYear - 2, scoringYear - 1]; // [2023, 2024, 2025]
+    ? [baseYear - 1, baseYear, baseYear + 1]
+    : [baseYear - 2, baseYear - 1, baseYear];
 
   const goGraduationYears = isProvisional
-    ? [scoringYear - 2, scoringYear - 1, scoringYear]
+    ? [baseYear - 1, baseYear, baseYear + 1]
     : [baseYear - 2, baseYear - 1, baseYear];
 
   const financialYears = [
-    `${baseYear - 3}-${String(baseYear - 2).slice(-2)}`,
     `${baseYear - 2}-${String(baseYear - 1).slice(-2)}`,
     `${baseYear - 1}-${String(baseYear).slice(-2)}`,
     `${baseYear}-${String(baseYear + 1).slice(-2)}`,
@@ -195,11 +272,11 @@ export function getScoreYearConfig(
   return {
     scoringYear,
     academicYear,
-    policy,
+    policy: isProvisional ? "CURRENT_PROVISIONAL" : policy,
     isProvisional,
     provisionalCutoffDate,
     bannerMessage: isProvisional
-      ? `PROVISIONAL 2026 SIMULATION: Evaluated under Policy B (Current Provisional) up to cutoff date ${provisionalCutoffDate}. Subject to data revision until official cycle close.`
+      ? `PROVISIONAL ${scoringYear} SIMULATION: Evaluated under Policy B (Current Provisional) for AY ${academicYear} as of ${provisionalCutoffDate}. Subject to data revision until cycle close.`
       : undefined,
     applicableCohorts,
     applicableIntakeYears,

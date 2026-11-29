@@ -25,6 +25,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { CsvImportModal } from "@/components/CsvImportModal";
+import { useCycle } from "@/context/CycleContext";
 
 interface StudentRecord {
   _id: string;
@@ -56,6 +57,7 @@ interface StudentRecord {
 
 export default function StudentsPage() {
   const router = useRouter();
+  const { activeCycle } = useCycle();
 
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -91,19 +93,32 @@ export default function StudentsPage() {
     name: "",
     email: "",
     programme: "MCA",
-    batch: "2023-2025",
-    admissionYear: 2023,
+    batch: activeCycle.defaultBatch,
+    admissionYear: activeCycle.defaultIntakeYear,
     gender: "MALE" as "MALE" | "FEMALE" | "OTHER",
     dateOfBirth: "2001-05-15",
     domicileState: "Karnataka",
     domicileType: "HOME_STATE" as "HOME_STATE" | "OTHER_STATE" | "INTERNATIONAL",
     category: "OPEN",
     currentStatus: "ACTIVE" as "ACTIVE" | "GRADUATED" | "DISCONTINUED",
-    currentSemester: 3,
-    expectedGraduationYear: 2025,
+    currentSemester: 1,
+    expectedGraduationYear: activeCycle.defaultIntakeYear + 2,
     higherStudiesStatus: "NOT_PURSUING",
-    academicYear: "2023-24",
+    academicYear: activeCycle.academicYear,
   });
+
+  // Keep defaults updated when activeCycle switches
+  useEffect(() => {
+    if (!editingStudent) {
+      setFormData((f) => ({
+        ...f,
+        batch: activeCycle.defaultBatch,
+        admissionYear: activeCycle.defaultIntakeYear,
+        expectedGraduationYear: activeCycle.defaultIntakeYear + 2,
+        academicYear: activeCycle.academicYear,
+      }));
+    }
+  }, [activeCycle, editingStudent]);
 
   // Load current user
   useEffect(() => {

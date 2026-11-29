@@ -24,6 +24,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { CsvImportModal } from "@/components/CsvImportModal";
+import { useCycle } from "@/context/CycleContext";
 
 interface FinanceRecord {
   _id: string;
@@ -96,6 +97,7 @@ const HEAD_SUGGESTIONS = {
 
 export default function FinancePage() {
   const router = useRouter();
+  const { activeCycle } = useCycle();
 
   const [records, setRecords] = useState<FinanceRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -113,9 +115,19 @@ export default function FinancePage() {
   const [showModal, setShowModal] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<FinanceRecord | null>(null);
-  const [form, setForm] = useState<FinanceFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FinanceFormState>({
+    ...EMPTY_FORM,
+    financialYear: activeCycle.defaultFinancialYear,
+  });
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Update default form financialYear when activeCycle changes
+  useEffect(() => {
+    if (!editingRecord) {
+      setForm((f) => ({ ...f, financialYear: activeCycle.defaultFinancialYear }));
+    }
+  }, [activeCycle, editingRecord]);
 
   // Delete State
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -549,9 +561,10 @@ export default function FinancePage() {
             className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             <option value="">All Financial Years</option>
-            <option value="2024-25">2024-25</option>
-            <option value="2023-24">2023-24</option>
-            <option value="2022-23">2022-23</option>
+            <option value="2025-26">2025-26 (Provisional)</option>
+            <option value="2024-25">2024-25 (Cycle 2026)</option>
+            <option value="2023-24">2023-24 (Cycle 2025)</option>
+            <option value="2022-23">2022-23 (Cycle 2024)</option>
             <option value="2021-22">2021-22</option>
           </select>
 
@@ -811,9 +824,10 @@ export default function FinancePage() {
                     className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                     required
                   >
-                    <option value="2024-25">2024-25</option>
-                    <option value="2023-24">2023-24</option>
-                    <option value="2022-23">2022-23</option>
+                    <option value="2025-26">2025-26 (Provisional)</option>
+                    <option value="2024-25">2024-25 (Cycle 2026 Baseline)</option>
+                    <option value="2023-24">2023-24 (Cycle 2025 Historical)</option>
+                    <option value="2022-23">2022-23 (Cycle 2024 Historical)</option>
                     <option value="2021-22">2021-22</option>
                     <option value="2020-21">2020-21</option>
                   </select>

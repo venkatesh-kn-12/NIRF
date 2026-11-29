@@ -24,6 +24,7 @@ import {
   Play,
   RotateCw,
 } from "lucide-react";
+import { useCycle } from "@/context/CycleContext";
 
 /* ──────────────────────────── Types ──────────────────────────── */
 
@@ -115,16 +116,23 @@ interface MetricsApiResponse {
 
 export default function MetricComputationPage() {
   const router = useRouter();
+  const { activeCycle, selectCycleByAcademicYear } = useCycle();
 
   const [user, setUser] = useState<SafeUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Filter & State
-  const [academicYear, setAcademicYear] = useState("2024-25");
-  const [policy, setPolicy] = useState<"COMPLETED_BASELINE" | "CURRENT_PROVISIONAL">("COMPLETED_BASELINE");
+  // Filter & State synced with activeCycle
+  const [academicYear, setAcademicYear] = useState(activeCycle.academicYear);
+  const [policy, setPolicy] = useState<"COMPLETED_BASELINE" | "CURRENT_PROVISIONAL">(activeCycle.policy);
   const [activeTab, setActiveTab] = useState<"ALL" | "TLR" | "RP" | "GO" | "OI" | "PR">("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Keep local page state synced when user changes cycle globally in sidebar
+  useEffect(() => {
+    setAcademicYear(activeCycle.academicYear);
+    setPolicy(activeCycle.policy);
+  }, [activeCycle]);
 
   // Data
   const [data, setData] = useState<MetricsApiResponse | null>(null);
@@ -295,11 +303,17 @@ export default function MetricComputationPage() {
             <Calendar className="h-3.5 w-3.5 text-slate-400" />
             <select
               value={academicYear}
-              onChange={(e) => setAcademicYear(e.target.value)}
+              onChange={(e) => {
+                const newAy = e.target.value;
+                setAcademicYear(newAy);
+                selectCycleByAcademicYear(newAy);
+              }}
               className="bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="2024-25">AY 2024-25</option>
-              <option value="2023-24">AY 2023-24</option>
+              <option value="2025-26">NIRF 2027 (AY 2025-26 Provisional)</option>
+              <option value="2024-25">NIRF 2026 (AY 2024-25 Baseline)</option>
+              <option value="2023-24">NIRF 2025 (AY 2023-24 Historical)</option>
+              <option value="2022-23">NIRF 2024 (AY 2022-23 Historical)</option>
             </select>
           </div>
 

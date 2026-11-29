@@ -24,7 +24,9 @@ import {
   UploadCloud,
   Menu,
   X,
+  Calendar,
 } from "lucide-react";
+import { CycleSwitcher } from "./CycleSwitcher";
 
 interface NavItem {
   label: string;
@@ -109,6 +111,13 @@ export function Sidebar({ verificationCount = 0, userName, userRole, onLogout }:
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
       </div>
+
+      {/* Active NIRF Cycle Selector */}
+      {!collapsed && (
+        <div className="px-3 pt-3 pb-1">
+          <CycleSwitcher compact={false} />
+        </div>
+      )}
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
