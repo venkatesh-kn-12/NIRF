@@ -243,9 +243,11 @@ async function run() {
       await Student.deleteMany({ department: "MCA" });
       try {
         const res = computeAppMetrics(await resolveApprovedMetricInputs("2024-25"));
+        assert.equal(res.SS.status, "PENDING_INPUT");
         assert.equal(res.FSR.status, "PENDING_INPUT");
         assert.equal(res.FRU.status, "PENDING_INPUT");
         assert.equal(res.RD.status, "PENDING_INPUT");
+        assert.equal(res.ESCS.status, "PENDING_INPUT");
       } finally {
         await Student.insertMany(savedStudents);
       }
