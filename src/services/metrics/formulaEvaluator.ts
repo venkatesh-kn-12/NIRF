@@ -1439,8 +1439,10 @@ export function evaluateMetric(
       } = inputs.perceptionStats;
       const maxMarks = 100;
 
+      const isOfficialOnlyModel = Boolean(configuredModel && configuredModel !== "DEPARTMENT_SURVEY_V1");
+
       // If neither official score nor survey responses exist -> NOT_COMPUTABLE / PENDING_INPUT (strictly NO artificial zero!)
-      if (!hasOfficialScore && !hasSurveyResponses) {
+      if (!hasOfficialScore && (isOfficialOnlyModel || !hasSurveyResponses)) {
         const status: MetricCalculationStatus = configuredModel === "DEPARTMENT_SURVEY_V1" ? "PENDING_INPUT" : "NOT_COMPUTABLE";
         return {
           metricCode: "PR",
@@ -1467,8 +1469,8 @@ export function evaluateMetric(
         };
       }
 
-      // If survey responses exist, evaluate DEPARTMENT_SURVEY_V1
-      if (hasSurveyResponses) {
+      // If survey responses exist and model permits survey scoring, evaluate DEPARTMENT_SURVEY_V1
+      if (!isOfficialOnlyModel && hasSurveyResponses) {
         // Formula: PR = 100 * (meanRating - 1) / 4 (for 1 to 5 scale)
         const rawRatio = Math.max(0, Math.min(1.0, (surveyMeanRating - 1) / 4));
         const rawScore = round2(Math.min(100, 100 * rawRatio));

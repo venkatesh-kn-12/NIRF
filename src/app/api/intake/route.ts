@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
 import { SanctionedIntake } from "@/models/SanctionedIntake";
 import { sanctionedIntakeSchema } from "@/validators";
 import { listRecords, createRecord, RecordServiceError } from "@/services/departmentRecordService";
-import { extractTokenFromRequest, getSessionUser } from "@/lib/auth";
+import { extractTokenFromRequest, getSessionUser, getClientIp, getClientUserAgent } from "@/lib/auth";
 import { hasRole } from "@/lib/rbac";
+import { logAuditEvent } from "@/lib/audit";
 
 export async function GET(req: NextRequest) {
   try {
@@ -44,6 +46,70 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+    const parsed = sanctionedIntakeSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.format() },
+        { status: 400 }
+      );
+    }
+
+    await connectDB();
+
+    const existingIntake = await SanctionedIntake.findOne({
+      department: "MCA",
+      programme: parsed.data.programme,
+      intakeYear: parsed.data.intakeYear,
+    });
+
+    if (existingIntake) {
+      const isUnchanged =
+        existingIntake.approvedIntake === parsed.data.approvedIntake &&
+        existingIntake.approvalAuthority === parsed.data.approvalAuthority &&
+        existingIntake.approvalOrderNumber === parsed.data.approvalOrderNumber &&
+        existingIntake.effectiveAcademicYear === parsed.data.effectiveAcademicYear;
+
+      if (!isUnchanged) {
+        existingIntake.revisions.push({
+          approvedIntake: existingIntake.approvedIntake,
+          approvalOrderNumber: existingIntake.approvalOrderNumber,
+          revisedAt: new Date(),
+          revisedBy: authData.user._id as any,
+          reason: typeof body.reason === "string" && body.reason.trim()
+            ? body.reason.trim()
+            : "Sanctioned intake revised",
+        });
+        existingIntake.approvedIntake = parsed.data.approvedIntake;
+        existingIntake.approvalAuthority = parsed.data.approvalAuthority;
+        existingIntake.approvalOrderNumber = parsed.data.approvalOrderNumber;
+        if (parsed.data.approvalDate) existingIntake.approvalDate = parsed.data.approvalDate;
+        existingIntake.effectiveAcademicYear = parsed.data.effectiveAcademicYear;
+        existingIntake.cohortYear = parsed.data.cohortYear;
+        existingIntake.scope = parsed.data.scope;
+        existingIntake.updatedBy = authData.user._id;
+        await existingIntake.save();
+
+        await logAuditEvent({
+          action: "record update",
+          userId: authData.user._id,
+          userEmail: authData.user.email,
+          userRole: authData.user.role,
+          department: "MCA",
+          resourceType: "SanctionedIntake",
+          resourceId: existingIntake._id.toString(),
+          details: { intakeYear: existingIntake.intakeYear, approvedIntake: existingIntake.approvedIntake },
+          status: "SUCCESS",
+          ipAddress: getClientIp(req),
+          userAgent: getClientUserAgent(req),
+        });
+      }
+
+      return NextResponse.json(
+        { success: true, message: "Sanctioned intake record revised", record: existingIntake, revised: true },
+        { status: 200 }
+      );
+    }
+
     const newRecord = await createRecord(
       SanctionedIntake,
       "SanctionedIntake",

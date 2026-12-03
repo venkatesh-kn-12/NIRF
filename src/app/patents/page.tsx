@@ -116,9 +116,9 @@ export default function PatentsPage() {
 
   useEffect(() => {
     fetch("/api/auth/me")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data.success && data.user) {
+        if (data?.user) {
           setCurrentUser(data.user);
         }
       })

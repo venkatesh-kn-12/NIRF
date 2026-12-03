@@ -119,6 +119,7 @@ export async function runDeterministicMetricComputation(
   // 3. Aggregate parameter scores
   const parameterScores: Record<string, any> = {};
   let totalComputedWeightedSum = 0;
+  let partialWeightedSubtotal = 0;
   let totalWeightSum = 0;
 
   for (const [paramKey, pConfig] of Object.entries(PARAMETERS_CONFIG)) {
@@ -158,6 +159,8 @@ export async function runDeterministicMetricComputation(
       totalComputedWeightedSum += weightedScore;
       totalWeightSum += pConfig.weight;
     }
+
+    partialWeightedSubtotal += paramRawScore * pConfig.weight;
 
     parameterScores[paramKey] = {
       name: pConfig.name,
@@ -225,8 +228,6 @@ export async function runDeterministicMetricComputation(
     : counts.pendingInput > 0
     ? "PENDING_INPUT"
     : "AWAITING_SOURCE";
-
-  const partialWeightedSubtotal = totalComputedWeightedSum;
 
   // Persist overall aggregate indicator
   const overallDoc = await MetricResult.create({

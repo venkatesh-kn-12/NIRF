@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { SidebarLayout } from "@/components/SidebarLayout";
 import { CsvImportModal } from "@/components/CsvImportModal";
+import { useCycle } from "@/context/CycleContext";
 import {
   Users,
   Compass,
@@ -50,8 +51,22 @@ interface PerceptionRecordItem {
   remarks?: string;
 }
 
+type FacilityStatusValue = "" | "AVAILABLE" | "NOT_AVAILABLE" | "NOT_APPLICABLE";
+
+const DEFAULT_FACILITIES: Record<string, { name: string; status: FacilityStatusValue; notes: string }> = {
+  ramps_walkways: { name: "Ramps and Walkways across Department Blocks", status: "", notes: "Wheelchair accessible gently sloped ramps" },
+  lifts_elevators: { name: "Lifts and Elevators with Voice Announcements", status: "", notes: "Wide elevator cars in main academic block" },
+  accessible_toilets: { name: "Dedicated Accessible Toilets on Every Floor", status: "", notes: "Equipped with grab bars and emergency call cord" },
+  assistive_tech_labs: { name: "Assistive Technology Lab & Screen-Reader Tools", status: "", notes: "NVDA and JAWS installed on lab systems" },
+  directional_signage: { name: "Tactile and Accessible Directional Signage", status: "", notes: "High contrast braille indicators at entrance" },
+};
+
+const REPORTING_YEAR_OPTIONS = ["2022-23", "2023-24", "2024-25", "2025-26"];
+
 export default function OutreachPerceptionPage() {
   const router = useRouter();
+  const { activeCycle } = useCycle();
+  const [selectedYear, setSelectedYear] = useState<string>(activeCycle.academicYear || "2024-25");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"escs" | "pcs" | "pr">("escs");
@@ -77,14 +92,40 @@ export default function OutreachPerceptionPage() {
   const [submittingPr, setSubmittingPr] = useState(false);
 
   // PCS Facility Checklist State
-  const [facilities, setFacilities] = useState<Record<string, { name: string; status: "AVAILABLE" | "NOT_AVAILABLE" | "NOT_APPLICABLE"; notes: string }>>({
-    ramps_walkways: { name: "Ramps and Walkways across Department Blocks", status: "AVAILABLE", notes: "Wheelchair accessible gently sloped ramps" },
-    lifts_elevators: { name: "Lifts and Elevators with Voice Announcements", status: "AVAILABLE", notes: "Wide elevator cars in main academic block" },
-    accessible_toilets: { name: "Dedicated Accessible Toilets on Every Floor", status: "AVAILABLE", notes: "Equipped with grab bars and emergency call cord" },
-    assistive_tech_labs: { name: "Assistive Technology Lab & Screen-Reader Tools", status: "AVAILABLE", notes: "NVDA and JAWS installed on lab systems" },
-    directional_signage: { name: "Tactile and Accessible Directional Signage", status: "AVAILABLE", notes: "High contrast braille indicators at entrance" },
-  });
+  const [facilities, setFacilities] = useState<Record<string, { name: string; status: FacilityStatusValue; notes: string }>>(DEFAULT_FACILITIES);
   const [savingPcs, setSavingPcs] = useState(false);
+
+  useEffect(() => {
+    if (activeCycle?.academicYear) {
+      setSelectedYear(activeCycle.academicYear);
+    }
+  }, [activeCycle?.academicYear]);
+
+  // Sync saved facility statuses for the selectedYear from outreachRecords
+  const syncFacilitiesFromRecords = useCallback(
+    (records: OutreachRecordItem[], year: string, preserveKeys?: Set<string>) => {
+      const yearRecords = records.filter(
+        (r) => r.recordType === "ACCESSIBILITY" && (r.academicYear === year || !r.academicYear)
+      );
+      setFacilities((prev) => {
+        const next: Record<string, { name: string; status: FacilityStatusValue; notes: string }> = {};
+        for (const [key, def] of Object.entries(DEFAULT_FACILITIES)) {
+          if (preserveKeys?.has(key)) {
+            next[key] = prev[key] || { ...def };
+            continue;
+          }
+          const saved = yearRecords.find((r) => r.facilityId === key);
+          next[key] = {
+            name: saved?.facilityName || def.name,
+            status: saved?.facilityStatus || "",
+            notes: saved?.notes || def.notes,
+          };
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const canEdit = currentUser?.role === "DEPARTMENT_ADMIN" || currentUser?.role === "FACULTY_CONTRIBUTOR";
 
@@ -107,7 +148,7 @@ export default function OutreachPerceptionPage() {
     loadUser();
   }, [router]);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (preserveFacilityKeys?: Set<string>) => {
     setFetching(true);
     try {
       const [resOutreach, resPerception] = await Promise.all([
@@ -115,26 +156,43 @@ export default function OutreachPerceptionPage() {
         fetch("/api/perception"),
       ]);
 
+      const loadErrors: string[] = [];
+
       if (resOutreach.ok) {
         const d = await resOutreach.json();
-        setOutreachRecords(d.records || []);
+        const loadedOutreach: OutreachRecordItem[] = d.data || d.records || [];
+        setOutreachRecords(loadedOutreach);
+        syncFacilitiesFromRecords(loadedOutreach, selectedYear, preserveFacilityKeys);
+      } else {
+        loadErrors.push(`Outreach records failed to load (HTTP ${resOutreach.status}).`);
       }
+
       if (resPerception.ok) {
         const d = await resPerception.json();
-        setPerceptionRecords(d.records || []);
+        setPerceptionRecords(d.data || d.records || []);
+      } else {
+        loadErrors.push(`Perception records failed to load (HTTP ${resPerception.status}).`);
+      }
+
+      if (loadErrors.length > 0) {
+        setActionMessage({ type: "error", text: loadErrors.join(" ") });
       }
     } catch (err: any) {
-      setActionMessage({ type: "error", text: "Failed to load records." });
+      setActionMessage({ type: "error", text: err?.message || "Failed to load records." });
     } finally {
       setFetching(false);
     }
-  }, []);
+  }, [selectedYear, syncFacilitiesFromRecords]);
 
   useEffect(() => {
     if (currentUser) {
       fetchData();
     }
   }, [currentUser, fetchData]);
+
+  useEffect(() => {
+    syncFacilitiesFromRecords(outreachRecords, selectedYear);
+  }, [selectedYear, outreachRecords, syncFacilitiesFromRecords]);
 
   // Handle ESCS submit
   const handleEscsSubmit = async (e: React.FormEvent) => {
@@ -152,7 +210,7 @@ export default function OutreachPerceptionPage() {
         isFullTuitionSupport: isFullSupport,
         sponsoringAgency: sponsoringAgency.trim(),
         notes: supportNotes.trim(),
-        academicYear: "2024-25",
+        academicYear: selectedYear,
         department: "MCA",
       };
 
@@ -194,8 +252,9 @@ export default function OutreachPerceptionPage() {
         rating: ratingNum,
         ratingScale: "1-5",
         respondentCategory: respCategory,
-        surveyOrReferencePeriod: "2024-25",
-        surveyCycle: "2024-25",
+        surveyOrReferencePeriod: selectedYear,
+        surveyCycle: selectedYear,
+        academicYear: selectedYear,
         remarks: surveyRemarks.trim(),
         department: "MCA",
       };
@@ -227,36 +286,70 @@ export default function OutreachPerceptionPage() {
     setSavingPcs(true);
     setActionMessage(null);
 
+    const confirmedEntries = Object.entries(facilities).filter(
+      ([, item]) => item.status === "AVAILABLE" || item.status === "NOT_AVAILABLE" || item.status === "NOT_APPLICABLE"
+    );
+
+    if (confirmedEntries.length === 0) {
+      setActionMessage({
+        type: "error",
+        text: "Please select a confirmed status for at least one facility before saving.",
+      });
+      setSavingPcs(false);
+      return;
+    }
+
+    const failedKeys = new Set<string>();
+    const failedNames: string[] = [];
+
     try {
-      // Save each checklist item to OutreachRecord
-      for (const [fId, item] of Object.entries(facilities)) {
-        await fetch("/api/outreach", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recordType: "ACCESSIBILITY",
-            facilityId: fId,
-            facilityName: item.name,
-            facilityStatus: item.status,
-            notes: item.notes,
-            aggregateCount: item.status === "AVAILABLE" ? 1 : 0,
-            totalEligiblePopulation: 5,
-            academicYear: "2024-25",
-            department: "MCA",
-          }),
-        });
+      for (const [fId, item] of confirmedEntries) {
+        try {
+          const res = await fetch("/api/outreach", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              recordType: "ACCESSIBILITY",
+              facilityId: fId,
+              facilityName: item.name,
+              facilityStatus: item.status,
+              notes: item.notes,
+              aggregateCount: item.status === "AVAILABLE" ? 1 : 0,
+              totalEligiblePopulation: 5,
+              academicYear: selectedYear,
+              department: "MCA",
+            }),
+          });
+          if (!res.ok) {
+            failedKeys.add(fId);
+            failedNames.push(item.name);
+          }
+        } catch {
+          failedKeys.add(fId);
+          failedNames.push(item.name);
+        }
       }
-      setActionMessage({ type: "success", text: "Campus accessibility checklist audit successfully saved." });
-      await fetchData();
-    } catch (err: any) {
-      setActionMessage({ type: "error", text: err.message || "Failed to save checklist." });
+
+      if (failedKeys.size > 0) {
+        setActionMessage({
+          type: "error",
+          text: `Failed to save ${failedKeys.size} item(s): ${failedNames.join(", ")}. Your edits were retained for retry.`,
+        });
+        await fetchData(failedKeys);
+      } else {
+        setActionMessage({
+          type: "success",
+          text: `Campus accessibility checklist audit successfully saved for AY ${selectedYear}.`,
+        });
+        await fetchData();
+      }
     } finally {
       setSavingPcs(false);
     }
   };
 
   const feeSupportRecords = outreachRecords.filter((r) => r.recordType === "FEE_SUPPORT");
-  const surveyRecords = perceptionRecords.filter((r) => r.sourceType === "DEPARTMENT_SURVEY" || r.rating !== undefined);
+  const surveyRecords = perceptionRecords.filter((r) => r.sourceType === "DEPARTMENT_SURVEY");
   const avgSurveyRating = surveyRecords.length > 0
     ? (surveyRecords.reduce((acc, cur) => acc + (cur.rating || cur.score || 0), 0) / surveyRecords.length).toFixed(2)
     : "—";
@@ -295,7 +388,24 @@ export default function OutreachPerceptionPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 mr-1">
+              <label htmlFor="outreach-reporting-year" className="text-xs font-semibold text-slate-600">
+                Reporting Year:
+              </label>
+              <select
+                id="outreach-reporting-year"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-teal-500"
+              >
+                {REPORTING_YEAR_OPTIONS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    AY {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               onClick={() => {
                 if (activeTab === "pr") {
@@ -396,9 +506,15 @@ export default function OutreachPerceptionPage() {
 
                 {canEdit ? (
                   <form onSubmit={handleEscsSubmit} className="space-y-3 text-xs">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex justify-between">
+                      <span>Target Reporting Year:</span>
+                      <strong className="text-slate-900">AY {selectedYear}</strong>
+                    </div>
+
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Student Reference / ID</label>
+                      <label htmlFor="escs-student-ref" className="block font-semibold text-slate-700 mb-1">Student Reference / ID</label>
                       <input
+                        id="escs-student-ref"
                         type="text"
                         required
                         value={studentRef}
@@ -409,8 +525,9 @@ export default function OutreachPerceptionPage() {
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Funding Agency / Sponsor</label>
+                      <label htmlFor="escs-sponsor" className="block font-semibold text-slate-700 mb-1">Funding Agency / Sponsor</label>
                       <input
+                        id="escs-sponsor"
                         type="text"
                         value={sponsoringAgency}
                         onChange={(e) => setSponsoringAgency(e.target.value)}
@@ -433,8 +550,9 @@ export default function OutreachPerceptionPage() {
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Remarks</label>
+                      <label htmlFor="escs-notes" className="block font-semibold text-slate-700 mb-1">Remarks</label>
                       <input
+                        id="escs-notes"
                         type="text"
                         value={supportNotes}
                         onChange={(e) => setSupportNotes(e.target.value)}
@@ -460,9 +578,9 @@ export default function OutreachPerceptionPage() {
               <div className="md:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                 <div className="px-5 py-3 border-b border-slate-100 flex justify-between items-center">
                   <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Deduplicated Full Tuition Support Records ({feeSupportRecords.length})
+                    Fee Support Records ({feeSupportRecords.length})
                   </h3>
-                  <button onClick={fetchData} className="p-1 text-slate-400 hover:text-slate-600">
+                  <button onClick={() => fetchData()} className="p-1 text-slate-400 hover:text-slate-600">
                     <RefreshCw className={`h-3.5 w-3.5 ${fetching ? "animate-spin" : ""}`} />
                   </button>
                 </div>
@@ -492,9 +610,15 @@ export default function OutreachPerceptionPage() {
                             </td>
                             <td className="px-4 py-2">{r.sponsoringAgency || "State / Central Govt"}</td>
                             <td className="px-4 py-2">
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
-                                Full Tuition Waiver
-                              </span>
+                              {r.isFullTuitionSupport !== false ? (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
+                                  Full Tuition Waiver
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700">
+                                  Partial Tuition Support
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-2 text-slate-500">{r.notes || "—"}</td>
                           </tr>
@@ -513,7 +637,9 @@ export default function OutreachPerceptionPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Campus Accessibility Checklist Audit</h3>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Campus Accessibility Checklist Audit (AY {selectedYear})
+                </h3>
                 <p className="text-xs text-slate-500">
                   Model MCA_CAMPUS_ACCESSIBILITY_V1: Evaluates 5 standard campus provisions. Empty checklist yields PENDING_INPUT.
                 </p>
@@ -524,7 +650,7 @@ export default function OutreachPerceptionPage() {
                   disabled={savingPcs}
                   className="px-4 py-2 bg-teal-600 text-white text-xs font-semibold rounded-lg hover:bg-teal-700 transition disabled:opacity-50"
                 >
-                  {savingPcs ? "Saving Checklist..." : "Save Audit Checklist"}
+                  {savingPcs ? "Saving Checklist..." : `Save Audit Checklist (${selectedYear})`}
                 </button>
               )}
             </div>
@@ -533,22 +659,27 @@ export default function OutreachPerceptionPage() {
               {Object.entries(facilities).map(([key, item]) => (
                 <div key={key} className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="text-xs font-bold text-slate-900">{item.name}</p>
+                    <label htmlFor={`pcs-select-${key}`} className="block text-xs font-bold text-slate-900">
+                      {item.name}
+                    </label>
                     <p className="text-[11px] text-slate-500">{item.notes}</p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <select
+                      id={`pcs-select-${key}`}
+                      aria-label={`${item.name} status`}
                       value={item.status}
                       disabled={!canEdit}
                       onChange={(e) => {
                         setFacilities({
                           ...facilities,
-                          [key]: { ...item, status: e.target.value as any },
+                          [key]: { ...item, status: e.target.value as FacilityStatusValue },
                         });
                       }}
                       className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
                     >
+                      <option value="">Unconfirmed (Not Audited)</option>
                       <option value="AVAILABLE">Confirmed Available</option>
                       <option value="NOT_AVAILABLE">Not Available</option>
                       <option value="NOT_APPLICABLE">Not Applicable (Exempt)</option>
@@ -575,9 +706,15 @@ export default function OutreachPerceptionPage() {
 
                 {canEdit ? (
                   <form onSubmit={handlePrSubmit} className="space-y-3 text-xs">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex justify-between">
+                      <span>Target Survey Cycle:</span>
+                      <strong className="text-slate-900">AY {selectedYear}</strong>
+                    </div>
+
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Respondent Category</label>
+                      <label htmlFor="pr-category" className="block font-semibold text-slate-700 mb-1">Respondent Category</label>
                       <select
+                        id="pr-category"
                         value={respCategory}
                         onChange={(e) => setRespCategory(e.target.value as any)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-teal-500"
@@ -590,8 +727,9 @@ export default function OutreachPerceptionPage() {
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Rating (1 to 5 scale)</label>
+                      <label htmlFor="pr-rating" className="block font-semibold text-slate-700 mb-1">Rating (1 to 5 scale)</label>
                       <select
+                        id="pr-rating"
                         value={surveyRating}
                         onChange={(e) => setSurveyRating(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-teal-500 font-bold"
@@ -607,8 +745,9 @@ export default function OutreachPerceptionPage() {
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Remarks / Feedback</label>
+                      <label htmlFor="pr-remarks" className="block font-semibold text-slate-700 mb-1">Remarks / Feedback</label>
                       <textarea
+                        id="pr-remarks"
                         rows={3}
                         value={surveyRemarks}
                         onChange={(e) => setSurveyRemarks(e.target.value)}
@@ -641,7 +780,7 @@ export default function OutreachPerceptionPage() {
                       Average Rating r̄: <span className="font-bold text-teal-700">{avgSurveyRating} / 5</span>
                     </p>
                   </div>
-                  <button onClick={fetchData} className="p-1 text-slate-400 hover:text-slate-600">
+                  <button onClick={() => fetchData()} className="p-1 text-slate-400 hover:text-slate-600">
                     <RefreshCw className={`h-3.5 w-3.5 ${fetching ? "animate-spin" : ""}`} />
                   </button>
                 </div>

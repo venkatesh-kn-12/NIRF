@@ -97,6 +97,7 @@ const MetricResultSchema = new Schema<IMetricResult>(
       normalisedScore: { type: Number, default: null },
       weightedScore: { type: Number, default: null },
       maxMarks: { type: Number, required: true },
+      partialWeightedSubtotal: { type: Number, default: null },
       trace: {
         formula: { type: String, default: "" },
         steps: [

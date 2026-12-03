@@ -17,6 +17,7 @@ import { DoctoralAward } from "@/models/DoctoralAward";
 import {
   getRPReportingWindow,
   getGOReportingWindow,
+  getScoreYearConfig,
   isPublicationInWindow,
   isDateInWindow,
   isFinancialYearInWindow,
@@ -189,6 +190,7 @@ export async function resolveApprovedMetricInputs(
   // Rule 4: Include RECORDED and legacy APPROVED records in calculation snapshots
   const activeRecordQuery = { department, status: { $in: ["RECORDED", "APPROVED"] } };
   const pendingQuery = { department, status: { $in: ["DRAFT", "SUBMITTED", "CORRECTION_REQUESTED"] } };
+  const inputReadBoundary = new Date().toISOString();
 
   // 1. Fetch records and institutional configuration in parallel
   const [
@@ -237,6 +239,12 @@ export async function resolveApprovedMetricInputs(
     (zeroDeclarationsDocs || []).map((d: any) => d.activityType)
   );
   const rpWindow = getRPReportingWindow(academicYear);
+  const scoreYearConfig = getScoreYearConfig(
+    deptConfig?.scoringYear || 2026,
+    (deptConfig?.simulationPolicy as any) || "COMPLETED_BASELINE",
+    academicYear,
+    deptConfig?.provisionalCutoffDate || "2026-11-29"
+  );
 
   // 2. Student Analytics (SS, RD, WD, FSR)
   const studentBlockers: string[] = [];
@@ -254,10 +262,17 @@ export async function resolveApprovedMetricInputs(
 
     if (matchedFirstYear && matchedSecondYear) {
       approvedIntake = (matchedFirstYear.approvedIntake || 0) + (matchedSecondYear.approvedIntake || 0);
+    } else if (matchedFirstYear || matchedSecondYear) {
+      const presentCohorts = [matchedFirstYear, matchedSecondYear].filter(Boolean) as typeof sanctionedIntakeRecords;
+      approvedIntake = presentCohorts.reduce((acc, r) => acc + (r.approvedIntake || 0), 0);
+      const missingYear = !matchedFirstYear ? baseYear : baseYear - 1;
+      studentBlockers.push(`MISSING_INPUT: Sanctioned intake record missing for required cohort year ${missingYear}`);
     } else {
-      // In MCA standard 2-year cohort, sum latest 2 cohorts active in the reporting year
-      const activeCohorts = sanctionedIntakeRecords.slice(0, 2);
-      approvedIntake = activeCohorts.reduce((acc, r) => acc + (r.approvedIntake || 0), 0);
+      approvedIntake = deptConfig?.sanctionedIntake || 120;
+      intakeSource = "DEPARTMENT_CONFIG_FALLBACK";
+      studentBlockers.push(
+        `SANCTIONED_INTAKE_STATIC_FALLBACK: No sanctioned intake records found for cohorts ${baseYear - 1} or ${baseYear}`
+      );
     }
   } else {
     approvedIntake = deptConfig?.sanctionedIntake || 120;
@@ -323,17 +338,29 @@ export async function resolveApprovedMetricInputs(
       enrolledStudents++;
     }
 
-    const rawDom = (s.domicileType || (s as any).stateType || "").toString().toUpperCase();
+    const rawDom = (s.domicileType || (s as any).stateType || "").toString().trim().toUpperCase();
+    const domState = ((s as any).domicileState || "").toString().trim();
+    const normDomState = domState.toLowerCase();
+    const configuredHome = (deptConfig?.homeState || "").toString().trim().toLowerCase();
+    const isUnrecognizedState =
+      !normDomState || ["unknown", "n/a", "na", "-", "null", "none"].includes(normDomState);
+
     if (rawDom.includes("INT")) {
       internationalCount++;
     } else if (rawDom.includes("OTHER")) {
       otherStatesCount++;
-    } else if (rawDom.includes("HOME") || (s as any).domicileState === "Karnataka" || (s as any).domicileState === deptConfig?.homeState) {
+    } else if (
+      rawDom.includes("HOME") ||
+      normDomState === "karnataka" ||
+      (Boolean(normDomState) && Boolean(configuredHome) && normDomState === configuredHome)
+    ) {
       homeStateCount++;
-    } else if (!rawDom && !(s as any).domicileState) {
+    } else if (!rawDom && isUnrecognizedState) {
       unknownDomicileCount++;
+    } else if (!rawDom && !isUnrecognizedState) {
+      otherStatesCount++;
     } else {
-      homeStateCount++;
+      unknownDomicileCount++;
     }
 
     const g = (s.gender || "").toUpperCase();
@@ -695,9 +722,13 @@ export async function resolveApprovedMetricInputs(
   const goWindow = getGOReportingWindow(academicYear);
   const totalApprovedGradOutcomes = gradOutcomes.length;
 
-  // Filter graduation outcomes to GO window cohorts
-  const goWindowBatchSet = new Set(goWindow.cohortBatches);
-  const goWindowGradYearSet = new Set(goWindow.graduatingYears);
+  // Filter graduation outcomes to GO window cohorts (provisional uses scoreYearConfig.goGraduationYears)
+  const effectiveGradYears = scoreYearConfig.isProvisional
+    ? scoreYearConfig.goGraduationYears
+    : goWindow.graduatingYears;
+  const effectiveCohortBatches = effectiveGradYears.map((yr) => `${yr - 2}-${yr}`);
+  const goWindowBatchSet = new Set(effectiveCohortBatches);
+  const goWindowGradYearSet = new Set(effectiveGradYears);
 
   const windowedGradOutcomes = gradOutcomes.filter((go) => {
     if (go.batch && goWindowBatchSet.has(go.batch.trim())) return true;
@@ -842,17 +873,30 @@ export async function resolveApprovedMetricInputs(
   const fullTuitionStudents = new Set<string>();
   let aggregateFeeSupportCount = 0;
 
+  // Map both studentId and prn to a single canonical student key
+  const studentCanonicalMap = new Map<string, string>();
+  for (const s of students) {
+    const canonical = (s.studentId || (s as any).prn || s._id.toString()).toString().trim().toUpperCase();
+    if (s.studentId) studentCanonicalMap.set(s.studentId.toString().trim().toUpperCase(), canonical);
+    if ((s as any).prn) studentCanonicalMap.set((s as any).prn.toString().trim().toUpperCase(), canonical);
+  }
+  const resolveCanonicalStudent = (ref: string) => {
+    const norm = ref.trim().toUpperCase();
+    return studentCanonicalMap.get(norm) || norm;
+  };
+
   for (const s of students) {
     if ((s as any).tuitionFeeReimbursed === true) {
-      fullTuitionStudents.add(s.studentId || (s as any).prn || s._id.toString());
+      const rawKey = (s.studentId || (s as any).prn || s._id.toString()).toString();
+      fullTuitionStudents.add(resolveCanonicalStudent(rawKey));
     }
   }
 
   for (const o of outreach) {
     if (o.recordType === "FEE_SUPPORT") {
       if (o.studentReference && o.isFullTuitionSupport !== false) {
-        fullTuitionStudents.add(o.studentReference);
-      } else if (o.aggregateCount > 0) {
+        fullTuitionStudents.add(resolveCanonicalStudent(o.studentReference));
+      } else if (!o.studentReference && o.isFullTuitionSupport !== false && o.aggregateCount > 0) {
         aggregateFeeSupportCount += o.aggregateCount;
       }
     }
@@ -891,14 +935,26 @@ export async function resolveApprovedMetricInputs(
   if (accessibilityRecords.length > 0) {
     hasFacilityChecklist = true;
     const facilityStatusMap = new Map<string, string>();
-    for (const rec of accessibilityRecords) {
-      if ((rec as any).facilityId) {
-        facilityStatusMap.set((rec as any).facilityId, rec.facilityStatus || "AVAILABLE");
+    const sortedAccessibility = [...accessibilityRecords].sort((a: any, b: any) => {
+      const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return ta - tb;
+    });
+
+    for (const rec of sortedAccessibility) {
+      const fId = (rec as any).facilityId;
+      if (fId && standardFacilityKeys.includes(fId)) {
+        const explicitStatus = rec.facilityStatus;
+        if (explicitStatus === "AVAILABLE" || explicitStatus === "NOT_AVAILABLE" || explicitStatus === "NOT_APPLICABLE") {
+          facilityStatusMap.set(fId, explicitStatus);
+        } else {
+          facilityStatusMap.set(fId, rec.aggregateCount && rec.aggregateCount > 0 ? "AVAILABLE" : "NOT_AVAILABLE");
+        }
       }
     }
 
     if (facilityStatusMap.size > 0) {
-      for (const [_, status] of facilityStatusMap.entries()) {
+      for (const [, status] of facilityStatusMap.entries()) {
         if (status === "AVAILABLE") {
           availableFacilitiesCount++;
         } else if (status === "NOT_APPLICABLE") {
@@ -906,16 +962,32 @@ export async function resolveApprovedMetricInputs(
         }
       }
     } else {
-      for (const rec of accessibilityRecords) {
-        if (rec.facilityStatus === "AVAILABLE" || (rec.aggregateCount && rec.aggregateCount > 0)) {
+      for (const rec of sortedAccessibility) {
+        if ((rec as any).facilityId && !standardFacilityKeys.includes((rec as any).facilityId)) {
+          continue;
+        }
+        if (rec.facilityStatus === "AVAILABLE") {
           availableFacilitiesCount++;
         } else if (rec.facilityStatus === "NOT_APPLICABLE") {
           notApplicableFacilitiesCount++;
+        } else if (rec.facilityStatus === "NOT_AVAILABLE") {
+          // Explicit NOT_AVAILABLE: do not infer availability from aggregateCount
+        } else if (rec.aggregateCount && rec.aggregateCount > 0) {
+          availableFacilitiesCount++;
         }
       }
-      if (accessibilityRecords.some((r) => r.aggregateCount && r.aggregateCount >= 20)) {
+      if (
+        sortedAccessibility.some(
+          (r) =>
+            (!((r as any).facilityId) || standardFacilityKeys.includes((r as any).facilityId)) &&
+            !r.facilityStatus &&
+            r.aggregateCount &&
+            r.aggregateCount >= 20
+        )
+      ) {
         availableFacilitiesCount = 5;
       }
+      availableFacilitiesCount = Math.min(5, availableFacilitiesCount);
     }
   } else if (deptConfig?.facilityChecklist) {
     const chk = deptConfig.facilityChecklist;
@@ -936,17 +1008,49 @@ export async function resolveApprovedMetricInputs(
   let hasOfficialScore = false;
   let officialScore: number | null = null;
   const surveyRatings: number[] = [];
+  const configuredPerceptionModel: string | undefined =
+    (deptConfig as any)?.prSettings?.perceptionModel || (deptConfig as any)?.perceptionModel || undefined;
+
+  const matchesScorePeriod = (val?: string | null): boolean => {
+    if (!val) return false;
+    const trimmed = val.trim();
+    return (
+      trimmed === academicYear ||
+      trimmed.includes(academicYear) ||
+      trimmed.includes(String(scoreYearConfig.scoringYear))
+    );
+  };
 
   for (const pr of perceptions) {
-    if (pr.sourceType === "OFFICIAL_SCORE" && pr.score !== undefined && pr.score !== null) {
-      hasOfficialScore = true;
-      officialScore = pr.score;
-    } else if (pr.rating !== undefined && pr.rating !== null && pr.rating >= 1 && pr.rating <= 5) {
-      surveyRatings.push(pr.rating);
-    } else if (pr.sourceType === "DEPARTMENT_SURVEY" && pr.score !== undefined && pr.score >= 1 && pr.score <= 5) {
-      surveyRatings.push(pr.score);
-    } else if (pr.sourceType === "INTERNAL_FEEDBACK" && pr.score !== undefined && pr.score >= 1 && pr.score <= 5) {
-      surveyRatings.push(pr.score);
+    if (pr.sourceType === "OFFICIAL_SCORE") {
+      const refPeriod = (pr.surveyOrReferencePeriod || "").trim();
+      const prAy = ((pr as any).academicYear || "").trim();
+      if ((refPeriod || prAy) && !matchesScorePeriod(refPeriod) && !matchesScorePeriod(prAy)) {
+        continue;
+      }
+      if (pr.score !== undefined && pr.score !== null) {
+        hasOfficialScore = true;
+        officialScore = pr.score;
+      }
+    } else {
+      const cycleVal = (pr.surveyCycle || "").trim();
+      const refPeriod = (pr.surveyOrReferencePeriod || "").trim();
+      const prAy = ((pr as any).academicYear || "").trim();
+      if (
+        (cycleVal || refPeriod || prAy) &&
+        !matchesScorePeriod(cycleVal) &&
+        !matchesScorePeriod(refPeriod) &&
+        !matchesScorePeriod(prAy)
+      ) {
+        continue;
+      }
+      if (pr.rating !== undefined && pr.rating !== null && pr.rating >= 1 && pr.rating <= 5) {
+        surveyRatings.push(pr.rating);
+      } else if (pr.sourceType === "DEPARTMENT_SURVEY" && pr.score !== undefined && pr.score >= 1 && pr.score <= 5) {
+        surveyRatings.push(pr.score);
+      } else if (pr.sourceType === "INTERNAL_FEEDBACK" && pr.score !== undefined && pr.score >= 1 && pr.score <= 5) {
+        surveyRatings.push(pr.score);
+      }
     }
   }
 
@@ -956,11 +1060,29 @@ export async function resolveApprovedMetricInputs(
     ? surveyRatings.reduce((a, b) => a + b, 0) / surveyRatings.length
     : 0;
 
+  const maxUpdatedAt = (docs: any[]): string | null => {
+    let maxMs = 0;
+    for (const d of docs) {
+      if (d?.updatedAt) {
+        const ms = new Date(d.updatedAt).getTime();
+        if (ms > maxMs) maxMs = ms;
+      }
+    }
+    return maxMs > 0 ? new Date(maxMs).toISOString() : null;
+  };
+
   // Build immutable snapshot object
   const rawSnapshot = {
     academicYear,
     department: "MCA",
     snapshotTimestamp: new Date().toISOString(),
+    inputReadBoundary,
+    sourceUpdatedAt: {
+      intake: maxUpdatedAt(sanctionedIntakeRecords),
+      outreach: maxUpdatedAt(outreach),
+      perception: maxUpdatedAt(perceptions),
+    },
+    scoreYearConfig,
     counts: {
       approvedStudents: totalApprovedStudents,
       approvedFaculty: totalApprovedFaculty,
@@ -1146,6 +1268,7 @@ export async function resolveApprovedMetricInputs(
       hasSurveyResponses,
       surveyResponseCount,
       surveyMeanRating,
+      configuredModel: configuredPerceptionModel,
     },
   };
 }

@@ -145,8 +145,10 @@ export default function GOPage() {
   const fetchSession = async () => {
     try {
       const res = await fetch("/api/auth/me");
-      const d = await res.json();
-      if (d.success) setCurrentUser(d.user);
+      if (res.ok) {
+        const d = await res.json();
+        if (d?.user) setCurrentUser(d.user);
+      }
     } catch {}
   };
 
@@ -172,9 +174,9 @@ export default function GOPage() {
         sRes.json(),
       ]);
 
-      if (pData.success) setPlacements(pData.records || []);
-      if (cData.success) setCohorts(cData.records || []);
-      if (dData.success) setDoctoralAwards(dData.records || []);
+      if (pData.success) setPlacements(pData.data || pData.records || []);
+      if (cData.success) setCohorts(cData.data || cData.records || []);
+      if (dData.success) setDoctoralAwards(dData.data || dData.records || []);
       if (zData.success) setZeroDeclarations(zData.data || []);
       if (mData.success) {
         setMetricResults(mData.results || []);

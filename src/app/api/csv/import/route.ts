@@ -647,38 +647,27 @@ export async function POST(req: NextRequest) {
             const prog = (rawRow.programme || "MCA").toString().trim();
             const intakeYr = Number(rawRow.intakeYear) || (rawRow.cohortYear ? parseInt(rawRow.cohortYear.toString().split("-")[0]) : 2024);
             const cohortYr = (rawRow.cohortYear || `${intakeYr}-${intakeYr + 2}`).toString().trim();
-            const approvedCount = Number(rawRow.approvedIntake) || 60;
+
+            const rawApproved = rawRow.approvedIntake;
+            let approvedCount = 60;
+            if (rawApproved !== undefined && rawApproved !== null && String(rawApproved).trim() !== "") {
+              const parsedCount = Number(String(rawApproved).trim());
+              if (!Number.isFinite(parsedCount) || !Number.isInteger(parsedCount) || parsedCount < 1) {
+                results.errors.push({
+                  row: rowNum,
+                  error: `approvedIntake: Invalid value '${rawApproved}'. Must be a positive integer.`,
+                  data: rawRow,
+                });
+                continue;
+              }
+              approvedCount = parsedCount;
+            }
+
             const auth = (rawRow.approvalAuthority || "AICTE").toString().trim().toUpperCase();
             const orderNo = (rawRow.approvalOrderNumber || "EOA-REF").toString().trim();
             const appDate = rawRow.approvalDate ? new Date(rawRow.approvalDate) : undefined;
             const effYear = (rawRow.effectiveAcademicYear || `${intakeYr}-${String(intakeYr + 1).slice(-2)}`).toString().trim();
             const scp = (rawRow.scope || "DEPARTMENT").toString().trim().toUpperCase();
-
-            const existingIntake = await SanctionedIntake.findOne({
-              department: "MCA",
-              intakeYear: intakeYr,
-            });
-
-            if (existingIntake) {
-              // Multi-cohort intake tracking without overwriting past history: append to revisions
-              existingIntake.revisions.push({
-                approvedIntake: existingIntake.approvedIntake,
-                approvalOrderNumber: existingIntake.approvalOrderNumber,
-                revisedAt: new Date(),
-                revisedBy: user._id as any,
-                reason: rawRow.reason || "Sanctioned Intake revised via batch CSV import",
-              });
-              existingIntake.approvedIntake = approvedCount;
-              existingIntake.approvalOrderNumber = orderNo;
-              if (appDate) existingIntake.approvalDate = appDate;
-              existingIntake.effectiveAcademicYear = effYear;
-              existingIntake.updatedBy = user._id;
-              await existingIntake.save();
-
-              results.imported++;
-              results.savedIds.push(existingIntake._id.toString());
-              break;
-            }
 
             const parsed = sanctionedIntakeSchema.safeParse({
               programme: prog,
@@ -703,6 +692,47 @@ export async function POST(req: NextRequest) {
               continue;
             }
 
+            const existingIntake = await SanctionedIntake.findOne({
+              department: "MCA",
+              intakeYear: parsed.data.intakeYear,
+            });
+
+            if (existingIntake) {
+              const isApprovalUnchanged =
+                existingIntake.approvedIntake === parsed.data.approvedIntake &&
+                existingIntake.approvalAuthority === parsed.data.approvalAuthority &&
+                existingIntake.approvalOrderNumber === parsed.data.approvalOrderNumber &&
+                existingIntake.effectiveAcademicYear === parsed.data.effectiveAcademicYear;
+
+              if (isApprovalUnchanged) {
+                results.skippedDuplicates++;
+                continue;
+              }
+
+              // Multi-cohort intake tracking without overwriting past history: append to revisions
+              existingIntake.revisions.push({
+                approvedIntake: existingIntake.approvedIntake,
+                approvalOrderNumber: existingIntake.approvalOrderNumber,
+                revisedAt: new Date(),
+                revisedBy: user._id as any,
+                reason: rawRow.reason || "Sanctioned Intake revised via batch CSV import",
+              });
+              existingIntake.approvedIntake = parsed.data.approvedIntake;
+              existingIntake.approvalAuthority = parsed.data.approvalAuthority;
+              existingIntake.approvalOrderNumber = parsed.data.approvalOrderNumber;
+              if (parsed.data.approvalDate) existingIntake.approvalDate = parsed.data.approvalDate;
+              existingIntake.effectiveAcademicYear = parsed.data.effectiveAcademicYear;
+              existingIntake.cohortYear = parsed.data.cohortYear;
+              existingIntake.programme = parsed.data.programme;
+              existingIntake.scope = parsed.data.scope;
+              existingIntake.updatedBy = user._id;
+              await existingIntake.save();
+
+              results.imported++;
+              results.savedIds.push(existingIntake._id.toString());
+              break;
+            }
+
             const doc = await SanctionedIntake.create({
               ...parsed.data,
               department: "MCA",
@@ -725,20 +755,34 @@ export async function POST(req: NextRequest) {
               ? "GENDER_DIVERSITY"
               : "FEE_SUPPORT";
 
-            const studentRef = rawRow.studentReference ? rawRow.studentReference.toString().trim() : undefined;
+            const academicYr = (rawRow.academicYear || "2024-25").toString().trim();
+            const studentRef = rawRow.studentReference ? rawRow.studentReference.toString().trim().toUpperCase() : undefined;
             const isFullTuition = rawRow.isFullTuitionSupport !== undefined
               ? String(rawRow.isFullTuitionSupport).toLowerCase() === "true"
               : true;
             const sponsoringAgency = rawRow.sponsoringAgency ? rawRow.sponsoringAgency.toString().trim() : "";
             const facilityId = rawRow.facilityId ? rawRow.facilityId.toString().trim() : undefined;
             const facilityName = rawRow.facilityName ? rawRow.facilityName.toString().trim() : undefined;
-            const facilityStatus = (rawRow.facilityStatus || "AVAILABLE").toString().trim().toUpperCase();
 
-            // Deduplication for individual fee support by studentReference
+            const rawFacilityStatus = rawRow.facilityStatus !== undefined && rawRow.facilityStatus !== null
+              ? String(rawRow.facilityStatus).trim()
+              : "";
+            const facilityStatus = rawFacilityStatus ? rawFacilityStatus.toUpperCase() : "AVAILABLE";
+            if (!["AVAILABLE", "NOT_AVAILABLE", "NOT_APPLICABLE"].includes(facilityStatus)) {
+              results.errors.push({
+                row: rowNum,
+                error: `facilityStatus: Invalid value '${rawFacilityStatus}'. Must be AVAILABLE, NOT_AVAILABLE, or NOT_APPLICABLE.`,
+                data: rawRow,
+              });
+              continue;
+            }
+
+            // Deduplication for individual fee support by normalized studentReference & academicYear
             if (recType === "FEE_SUPPORT" && studentRef) {
               const existing = await OutreachRecord.findOne({
                 department: "MCA",
                 recordType: "FEE_SUPPORT",
+                academicYear: academicYr,
                 studentReference: studentRef,
               });
               if (existing) {
@@ -747,12 +791,13 @@ export async function POST(req: NextRequest) {
               }
             }
 
-            // Deduplication for accessibility facilityId
+            // Deduplication for accessibility facilityId & academicYear
             if (recType === "ACCESSIBILITY" && facilityId) {
               const existing = await OutreachRecord.findOne({
                 department: "MCA",
                 recordType: "ACCESSIBILITY",
                 facilityId,
+                academicYear: academicYr,
               });
               if (existing) {
                 existing.facilityStatus = facilityStatus as any;
@@ -776,9 +821,9 @@ export async function POST(req: NextRequest) {
               sponsoringAgency,
               facilityId,
               facilityName,
-              facilityStatus: ["AVAILABLE", "NOT_AVAILABLE", "NOT_APPLICABLE"].includes(facilityStatus) ? facilityStatus : "AVAILABLE",
+              facilityStatus,
               notes: rawRow.notes || "",
-              academicYear: rawRow.academicYear || "2024-25",
+              academicYear: academicYr,
               department: "MCA",
               status: "RECORDED",
             });
@@ -813,8 +858,17 @@ export async function POST(req: NextRequest) {
               : "DEPARTMENT_SURVEY";
 
             const respId = rawRow.responseId ? rawRow.responseId.toString().trim() : undefined;
-            const ratingVal = rawRow.rating !== undefined ? Number(rawRow.rating) : undefined;
-            const scoreVal = Number(rawRow.score) || (ratingVal !== undefined ? ratingVal : 0);
+            const ratingVal =
+              rawRow.rating !== undefined && rawRow.rating !== null && String(rawRow.rating).trim() !== ""
+                ? Number(rawRow.rating)
+                : undefined;
+            const hasRawScore =
+              rawRow.score !== undefined && rawRow.score !== null && String(rawRow.score).trim() !== "";
+            const scoreVal = hasRawScore
+              ? Number(rawRow.score)
+              : srcType === "OFFICIAL_SCORE"
+              ? undefined
+              : ratingVal;
             const cycle = (rawRow.surveyCycle || rawRow.surveyOrReferencePeriod || "2024-25").toString().trim();
             const respCat = (rawRow.respondentCategory || "ACADEMIC_PEER").toString().trim().toUpperCase();
 

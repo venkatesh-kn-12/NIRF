@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SidebarLayout } from "@/components/SidebarLayout";
 import { CsvImportModal } from "@/components/CsvImportModal";
@@ -95,22 +95,75 @@ export default function IntakePage() {
     loadUser();
   }, [router]);
 
+  const latestFetchIdRef = useRef(0);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const modalCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
+
   const fetchRecords = useCallback(async () => {
+    const fetchId = ++latestFetchIdRef.current;
     setFetching(true);
     try {
       const res = await fetch("/api/intake");
+      if (fetchId !== latestFetchIdRef.current) return;
       if (res.ok) {
         const data = await res.json();
-        setRecords(data.records || []);
+        if (fetchId !== latestFetchIdRef.current) return;
+        setRecords(data.data || data.records || []);
       } else {
         setActionMessage({ type: "error", text: "Failed to load sanctioned intake records." });
       }
     } catch (err: any) {
+      if (fetchId !== latestFetchIdRef.current) return;
       setActionMessage({ type: "error", text: err.message || "Failed to load records." });
     } finally {
-      setFetching(false);
+      if (fetchId === latestFetchIdRef.current) {
+        setFetching(false);
+      }
     }
   }, []);
+
+  // Modal focus management, Escape key, and Tab trap
+  useEffect(() => {
+    if (!selectedRevisionHistory) return;
+    modalCloseBtnRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSelectedRevisionHistory(null);
+        historyTriggerRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab" && modalRef.current) {
+        const focusable = modalRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !modalRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !modalRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [selectedRevisionHistory]);
+
+  const closeRevisionModal = () => {
+    setSelectedRevisionHistory(null);
+    setTimeout(() => historyTriggerRef.current?.focus(), 0);
+  };
 
   useEffect(() => {
     if (currentUser) {
@@ -276,8 +329,9 @@ export default function IntakePage() {
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Programme</label>
+                <label htmlFor="intake-programme" className="block font-semibold text-slate-700 mb-1">Programme</label>
                 <input
+                  id="intake-programme"
                   type="text"
                   value="MCA"
                   disabled
@@ -286,8 +340,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Admission Cohort (e.g. 2024-2026)</label>
+                <label htmlFor="intake-cohort-year" className="block font-semibold text-slate-700 mb-1">Admission Cohort (e.g. 2024-2026)</label>
                 <input
+                  id="intake-cohort-year"
                   type="text"
                   required
                   value={formCohortYear}
@@ -298,8 +353,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Intake Year (Admission Year)</label>
+                <label htmlFor="intake-year" className="block font-semibold text-slate-700 mb-1">Intake Year (Admission Year)</label>
                 <input
+                  id="intake-year"
                   type="number"
                   required
                   min={2000}
@@ -312,8 +368,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Approved Intake Count (Annual)</label>
+                <label htmlFor="intake-approved-count" className="block font-semibold text-slate-700 mb-1">Approved Intake Count (Annual)</label>
                 <input
+                  id="intake-approved-count"
                   type="number"
                   required
                   min={1}
@@ -325,8 +382,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Approval Authority</label>
+                <label htmlFor="intake-authority" className="block font-semibold text-slate-700 mb-1">Approval Authority</label>
                 <select
+                  id="intake-authority"
                   value={formAuthority}
                   onChange={(e) => setFormAuthority(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-indigo-500"
@@ -340,8 +398,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Approval Order / EOA Reference</label>
+                <label htmlFor="intake-order-number" className="block font-semibold text-slate-700 mb-1">Approval Order / EOA Reference</label>
                 <input
+                  id="intake-order-number"
                   type="text"
                   required
                   value={formOrderNumber}
@@ -352,8 +411,9 @@ export default function IntakePage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Effective Academic Year</label>
+                <label htmlFor="intake-effective-ay" className="block font-semibold text-slate-700 mb-1">Effective Academic Year</label>
                 <input
+                  id="intake-effective-ay"
                   type="text"
                   required
                   value={formEffectiveYear}
@@ -364,8 +424,9 @@ export default function IntakePage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Revision Reason / Remarks</label>
+                <label htmlFor="intake-revision-reason" className="block font-semibold text-slate-700 mb-1">Revision Reason / Remarks</label>
                 <input
+                  id="intake-revision-reason"
                   type="text"
                   value={formRevisionReason}
                   onChange={(e) => setFormRevisionReason(e.target.value)}
@@ -444,7 +505,11 @@ export default function IntakePage() {
                       <td className="px-4 py-3 text-center">
                         {r.revisions && r.revisions.length > 0 ? (
                           <button
-                            onClick={() => setSelectedRevisionHistory(r)}
+                            onClick={(e) => {
+                              historyTriggerRef.current = e.currentTarget;
+                              setSelectedRevisionHistory(r);
+                            }}
+                            aria-label={`View revision history for ${r.cohortYear} (${r.revisions.length} revisions)`}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold"
                           >
                             <History className="h-3 w-3" />
@@ -464,17 +529,24 @@ export default function IntakePage() {
 
         {/* Revision History Modal */}
         {selectedRevisionHistory && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="revision-history-title"
+          >
+            <div ref={modalRef} className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <History className="h-4 w-4 text-indigo-600" />
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 id="revision-history-title" className="text-sm font-bold text-slate-900">
                     Intake Revision History: {selectedRevisionHistory.cohortYear}
                   </h3>
                 </div>
                 <button
-                  onClick={() => setSelectedRevisionHistory(null)}
+                  ref={modalCloseBtnRef}
+                  onClick={closeRevisionModal}
+                  aria-label="Close revision history dialog"
                   className="p-1 text-slate-400 hover:text-slate-600"
                 >
                   <X className="h-4 w-4" />
@@ -502,7 +574,7 @@ export default function IntakePage() {
 
               <div className="flex justify-end pt-2">
                 <button
-                  onClick={() => setSelectedRevisionHistory(null)}
+                  onClick={closeRevisionModal}
                   className="px-4 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                 >
                   Close

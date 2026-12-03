@@ -107,6 +107,13 @@ export async function GET(req: NextRequest) {
 
     if (overallResult?.calculatedAt) {
       const calcTime = new Date(overallResult.calculatedAt).getTime();
+      const snap = (overallResult.inputValueSnapshot || {}) as any;
+      const boundaryFallback = snap.inputReadBoundary ? new Date(snap.inputReadBoundary).getTime() : calcTime;
+      const getSourceBoundary = (key: "intake" | "outreach" | "perception") => {
+        const persisted = snap.sourceUpdatedAt?.[key];
+        if (persisted) return new Date(persisted).getTime();
+        return boundaryFallback;
+      };
       const [
         latestConfig,
         latestPub,
@@ -140,24 +147,24 @@ export async function GET(req: NextRequest) {
       ]);
 
       const sources = [
-        { name: "Department Configuration", time: latestConfig?.updatedAt ? new Date(latestConfig.updatedAt).getTime() : 0 },
-        { name: "Sanctioned Intake", time: latestIntake?.updatedAt ? new Date(latestIntake.updatedAt).getTime() : 0 },
-        { name: "Publications", time: latestPub?.updatedAt ? new Date(latestPub.updatedAt).getTime() : 0 },
-        { name: "Patents", time: latestPatent?.updatedAt ? new Date(latestPatent.updatedAt).getTime() : 0 },
-        { name: "Projects & Consultancy", time: latestPrj?.updatedAt ? new Date(latestPrj.updatedAt).getTime() : 0 },
-        { name: "Finance Records", time: latestFinance?.updatedAt ? new Date(latestFinance.updatedAt).getTime() : 0 },
-        { name: "Faculty Records", time: latestFaculty?.updatedAt ? new Date(latestFaculty.updatedAt).getTime() : 0 },
-        { name: "Student Records", time: latestStudent?.updatedAt ? new Date(latestStudent.updatedAt).getTime() : 0 },
-        { name: "Outreach & Inclusivity Records", time: latestOutreach?.updatedAt ? new Date(latestOutreach.updatedAt).getTime() : 0 },
-        { name: "Perception Survey Records", time: latestPerception?.updatedAt ? new Date(latestPerception.updatedAt).getTime() : 0 },
-        { name: "Graduation Outcomes", time: latestGradOutcome?.updatedAt ? new Date(latestGradOutcome.updatedAt).getTime() : 0 },
-        { name: "Placement Records", time: latestPlacement?.updatedAt ? new Date(latestPlacement.updatedAt).getTime() : 0 },
-        { name: "Doctoral Awards", time: latestDoctoralAward?.updatedAt ? new Date(latestDoctoralAward.updatedAt).getTime() : 0 },
-        { name: "Zero Activity Declarations", time: latestDecl?.updatedAt ? new Date(latestDecl.updatedAt).getTime() : 0 },
+        { name: "Department Configuration", time: latestConfig?.updatedAt ? new Date(latestConfig.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Sanctioned Intake", time: latestIntake?.updatedAt ? new Date(latestIntake.updatedAt).getTime() : 0, boundary: getSourceBoundary("intake") },
+        { name: "Publications", time: latestPub?.updatedAt ? new Date(latestPub.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Patents", time: latestPatent?.updatedAt ? new Date(latestPatent.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Projects & Consultancy", time: latestPrj?.updatedAt ? new Date(latestPrj.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Finance Records", time: latestFinance?.updatedAt ? new Date(latestFinance.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Faculty Records", time: latestFaculty?.updatedAt ? new Date(latestFaculty.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Student Records", time: latestStudent?.updatedAt ? new Date(latestStudent.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Outreach & Inclusivity Records", time: latestOutreach?.updatedAt ? new Date(latestOutreach.updatedAt).getTime() : 0, boundary: getSourceBoundary("outreach") },
+        { name: "Perception Survey Records", time: latestPerception?.updatedAt ? new Date(latestPerception.updatedAt).getTime() : 0, boundary: getSourceBoundary("perception") },
+        { name: "Graduation Outcomes", time: latestGradOutcome?.updatedAt ? new Date(latestGradOutcome.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Placement Records", time: latestPlacement?.updatedAt ? new Date(latestPlacement.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Doctoral Awards", time: latestDoctoralAward?.updatedAt ? new Date(latestDoctoralAward.updatedAt).getTime() : 0, boundary: calcTime },
+        { name: "Zero Activity Declarations", time: latestDecl?.updatedAt ? new Date(latestDecl.updatedAt).getTime() : 0, boundary: calcTime },
       ];
 
       for (const s of sources) {
-        if (s.time > calcTime) {
+        if (s.time > s.boundary) {
           isStale = true;
           staleReason = `${s.name} updated after last calculation run (${new Date(s.time).toLocaleDateString()}). Recalculation required.`;
           break;
@@ -215,7 +222,7 @@ export async function GET(req: NextRequest) {
       staleReason,
       rpReportingWindow,
       goReportingWindow,
-      scoreYearConfig,
+      scoreYearConfig: (overallResult?.inputValueSnapshot as any)?.scoreYearConfig || scoreYearConfig,
       partialWeightedSubtotal: overallResult?.result?.partialWeightedSubtotal ?? null,
       counts,
       parameterSummaries,

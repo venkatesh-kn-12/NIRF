@@ -106,7 +106,10 @@ export const sanctionedIntakeSchema = z.object({
   approvalAuthority: z.enum(["AICTE", "VTU", "STATE_GOVT", "UNIVERSITY", "OTHER"]).default("AICTE"),
   approvalOrderNumber: z.string().min(2, "Approval order number is required"),
   approvalDate: z.coerce.date().optional().nullable(),
-  effectiveAcademicYear: z.string().min(4).default("2024-25"),
+  effectiveAcademicYear: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Effective academic year must be in YYYY-YY format (e.g. 2024-25)")
+    .default("2024-25"),
   scope: z.enum(["DEPARTMENT", "INSTITUTION"]).default("DEPARTMENT"),
   ...commonFields,
 });
@@ -356,9 +359,9 @@ export const outreachRecordSchema = outreachSchema;
 export const outreachRecordUpdateSchema = outreachUpdateSchema;
 
 // 10. PerceptionRecord Schema
-export const perceptionSchema = z.object({
+const perceptionBaseSchema = z.object({
   sourceType: z.enum(["OFFICIAL_SCORE", "INTERNAL_FEEDBACK", "DEPARTMENT_SURVEY"]).default("DEPARTMENT_SURVEY"),
-  score: z.coerce.number().min(0).default(0),
+  score: z.coerce.number().min(0).optional(),
   maximumScore: z.coerce.number().min(1).default(100),
   surveyOrReferencePeriod: z.string().min(2, "Survey or reference period is required").default("2024-25"),
   sourceDocument: z.string().optional().default(""),
@@ -371,7 +374,32 @@ export const perceptionSchema = z.object({
   ...commonFields,
 });
 
-export const perceptionUpdateSchema = perceptionSchema.partial();
+export const perceptionSchema = perceptionBaseSchema
+  .superRefine((data, ctx) => {
+    if (data.sourceType === "OFFICIAL_SCORE" && (data.score === undefined || data.score === null || Number.isNaN(data.score))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["score"],
+        message: "Score is required for OFFICIAL_SCORE perception records",
+      });
+    }
+    if (
+      data.sourceType === "DEPARTMENT_SURVEY" &&
+      (data.rating === undefined || data.rating === null || Number.isNaN(data.rating))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rating"],
+        message: "Rating (1-5) is required for DEPARTMENT_SURVEY records",
+      });
+    }
+  })
+  .transform((data) => ({
+    ...data,
+    score: data.score ?? data.rating ?? 0,
+  }));
+
+export const perceptionUpdateSchema = perceptionBaseSchema.partial();
 export const perceptionRecordSchema = perceptionSchema;
 export const perceptionRecordUpdateSchema = perceptionUpdateSchema;
 

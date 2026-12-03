@@ -147,7 +147,13 @@ export function CsvImportModal({
 
       setImportResult(data);
       setStep(3); // Result step
-      onImportSuccess();
+      const hasOnlyErrors =
+        (data.imported ?? 0) === 0 &&
+        Array.isArray(data.errors) &&
+        data.errors.length > 0;
+      if (!hasOnlyErrors) {
+        onImportSuccess();
+      }
     } catch (err: any) {
       setErrorMsg(err.message || "Error importing records");
     } finally {
