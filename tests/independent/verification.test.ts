@@ -435,6 +435,30 @@ async function run() {
       }
     });
 
+    // B7: Accessibility checklist is strictly scoped to the requested academicYear
+    await runBound("B7: Accessibility record in another year does not alter 2024-25 PCS score", async () => {
+      const before = computeAppMetrics(await resolveApprovedMetricInputs("2024-25")).PCS.score;
+      const otherYearAcc = await OutreachRecord.create({
+        recordType: "ACCESSIBILITY",
+        facilityId: "directional_signage",
+        facilityName: "Tactile Signage",
+        facilityStatus: "AVAILABLE",
+        aggregateCount: 1,
+        totalEligiblePopulation: 5,
+        academicYear: "2026-27",
+        department: "MCA",
+        status: "RECORDED",
+        createdBy: admin._id,
+        updatedBy: admin._id,
+      });
+      try {
+        const after = computeAppMetrics(await resolveApprovedMetricInputs("2024-25")).PCS.score;
+        assert.equal(after, before);
+      } finally {
+        await OutreachRecord.deleteOne({ _id: otherYearAcc._id });
+      }
+    });
+
     console.log("\n=== SUMMARY ===");
     console.log(`STEP 2 (Comparison): PASS=${step2Pass}, FAIL=${step2Fail}`);
     console.log(`STEP 3 (Properties): PASS=${step3Pass}, FAIL=${step3Fail}`);
