@@ -1,0 +1,9 @@
+﻿dataset,programme,cohortYear,intakeYear,approvedIntake,effectiveAcademicYear,effectiveDate,reason
+SYNTHETIC_TEST_ONLY,MCA,2019-2021,2019,12,2019-20,2019-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2020-2022,2020,12,2020-21,2020-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2021-2023,2021,12,2021-22,2021-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2022-2024,2022,12,2022-23,2022-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2023-2025,2023,12,2023-24,2023-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2024-2026,2024,12,2024-25,2024-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2025-2027,2025,12,2025-26,2025-07-01,Synthetic test intake; not institutional data
+SYNTHETIC_TEST_ONLY,MCA,2026-2028,2026,15,2026-27,2026-07-01,Synthetic test intake; not institutional data

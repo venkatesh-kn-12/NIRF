@@ -1,0 +1,7 @@
+﻿dataset,facultyId,name,email,gender,employmentType,highestDegree,phdStatus,appointmentDate,experienceYearsAt2025Reference,department
+SYNTHETIC_TEST_ONLY,SIM-F001,Test Faculty 01,faculty01@mca-simulator.example,FEMALE,PERMANENT,PhD,AWARDED,2015-07-01,5,MCA
+SYNTHETIC_TEST_ONLY,SIM-F002,Test Faculty 02,faculty02@mca-simulator.example,FEMALE,PERMANENT,PhD,AWARDED,2015-07-01,7,MCA
+SYNTHETIC_TEST_ONLY,SIM-F003,Test Faculty 03,faculty03@mca-simulator.example,MALE,PERMANENT,PhD,AWARDED,2015-07-01,10,MCA
+SYNTHETIC_TEST_ONLY,SIM-F004,Test Faculty 04,faculty04@mca-simulator.example,MALE,PERMANENT,PhD,AWARDED,2015-07-01,12,MCA
+SYNTHETIC_TEST_ONLY,SIM-F005,Test Faculty 05,faculty05@mca-simulator.example,MALE,PERMANENT,M.Tech,NOT_AWARDED,2015-07-01,18,MCA
+SYNTHETIC_TEST_ONLY,SIM-F006,Test Faculty 06,faculty06@mca-simulator.example,MALE,PERMANENT,M.Tech,NOT_AWARDED,2015-07-01,21,MCA

@@ -230,9 +230,11 @@ export function evaluateMetric(
         reportingYears,
         excludedExpensesTotal,
       } = inputs.financeStats;
+      const { enrolledStudents, phdEnrolled } = inputs.studentStats;
+      const totalStudentBody = enrolledStudents + phdEnrolled;
       const maxMarks = 30;
 
-      if (totalApproved <= 0 || (capitalExpenditurePerStudent <= 0 && operationalExpenditurePerStudent <= 0)) {
+      if (totalStudentBody <= 0 || totalApproved <= 0 || (capitalExpenditurePerStudent <= 0 && operationalExpenditurePerStudent <= 0)) {
         return {
           metricCode: "FRU",
           parameter: "TLR",
@@ -1119,6 +1121,31 @@ export function evaluateMetric(
               notes: "DEPARTMENTAL_SIMULATION_RULE: Confirmed zero doctoral graduates by departmental zero declaration (standard for MCA standalone).",
             },
           },
+        };
+      }
+
+      if (totalAwardsInWindow === 0) {
+        return {
+          metricCode: "GPHD",
+          parameter: "GO",
+          name: "Metric for Number of Ph.D. Students Graduated",
+          status: "PENDING_INPUT",
+          maxMarks,
+          result: {
+            rawScore: null,
+            normalisedScore: null,
+            weightedScore: null,
+            maxMarks,
+            trace: {
+              formula: "GPHD = 20 × min(1.0, avgAwards / Target)",
+              steps: [
+                { step: "Doctoral Awards Check", expression: "Awards in 3Y window = 0 and no zero declaration", value: 0 },
+              ],
+              notes: "Requires doctoral award records or an explicit DOCTORAL_AWARDS zero activity declaration.",
+              blockers: ["MISSING_INPUT: Doctoral awards or zero activity declaration required"],
+            },
+          },
+          notes: "Requires doctoral award records or confirmed zero declaration.",
         };
       }
 

@@ -1,0 +1,25 @@
+﻿projectNumber,receiptReference,receiptDate,financialYear,amount,unit,mcaAllocationPercentage,notes
+SIM-SPONSORED_PROJECT-2021,SIM-SPONSORED_PROJECT-2021-R1,2021-05-15,2021-22,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2021,SIM-SPONSORED_PROJECT-2021-R2,2021-10-15,2021-22,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2021,SIM-CONSULTANCY-2021-R1,2021-05-15,2021-22,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2021,SIM-CONSULTANCY-2021-R2,2021-10-15,2021-22,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2022,SIM-SPONSORED_PROJECT-2022-R1,2022-05-15,2022-23,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2022,SIM-SPONSORED_PROJECT-2022-R2,2022-10-15,2022-23,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2022,SIM-CONSULTANCY-2022-R1,2022-05-15,2022-23,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2022,SIM-CONSULTANCY-2022-R2,2022-10-15,2022-23,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2023,SIM-SPONSORED_PROJECT-2023-R1,2023-05-15,2023-24,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2023,SIM-SPONSORED_PROJECT-2023-R2,2023-10-15,2023-24,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2023,SIM-CONSULTANCY-2023-R1,2023-05-15,2023-24,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2023,SIM-CONSULTANCY-2023-R2,2023-10-15,2023-24,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2024,SIM-SPONSORED_PROJECT-2024-R1,2024-05-15,2024-25,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2024,SIM-SPONSORED_PROJECT-2024-R2,2024-10-15,2024-25,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2024,SIM-CONSULTANCY-2024-R1,2024-05-15,2024-25,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2024,SIM-CONSULTANCY-2024-R2,2024-10-15,2024-25,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2025,SIM-SPONSORED_PROJECT-2025-R1,2025-05-15,2025-26,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2025,SIM-SPONSORED_PROJECT-2025-R2,2025-10-15,2025-26,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2025,SIM-CONSULTANCY-2025-R1,2025-05-15,2025-26,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2025,SIM-CONSULTANCY-2025-R2,2025-10-15,2025-26,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2026,SIM-SPONSORED_PROJECT-2026-R1,2026-05-15,2026-27,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-SPONSORED_PROJECT-2026,SIM-SPONSORED_PROJECT-2026-R2,2026-10-15,2026-27,90000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2026,SIM-CONSULTANCY-2026-R1,2026-05-15,2026-27,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount
+SIM-CONSULTANCY-2026,SIM-CONSULTANCY-2026-R2,2026-10-15,2026-27,45000,INR,100,Synthetic actual receipt; do not also count aggregate receivedAmount

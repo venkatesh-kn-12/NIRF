@@ -23,10 +23,10 @@ Computed directly from raw CSVs (`01_intake.csv` .. `19_zero_activity_INTENT.csv
 - **FQE (20):** `PhD = 4/6` (`FRA = 66.6667%`), Experience brackets: `F1(<=8)=2, F2(8-15]=2, F3(>15)=2`
   - `FQ = 10 * min(1, 66.6667/95) = 7.0175`; `FE = 3*min(1,3*2/6) + 3*min(1,3*2/6) + 4*min(1,3*2/6) = 10.0000`
   - `FQE = FQ + FE` = **`17.0175`**
-- **FRU (30):** 3Y Capital = INR `900,000`, 3Y Operational = INR `0`
-  - `BC = 900000/3/24 = 12500.0000`, `BO = 0/3/24 = 0.0000`
-  - `FRU = 7.5*min(1, 12500.0000/25000) + 22.5*min(1, 0.0000/75000)` = `3.7500 + 0.0000` = **`3.7500`**
-- **TLR Total:** **`65.7675`**
+- **FRU (30):** 3Y Capital = INR `900,000`, 3Y Operational = INR `3,240,000`
+  - `BC = 900000/3/24 = 12500.0000`, `BO = 3240000/3/24 = 45000.0000`
+  - `FRU = 7.5*min(1, 12500.0000/25000) + 22.5*min(1, 45000.0000/75000)` = `3.7500 + 13.5000` = **`17.2500`**
+- **TLR Total:** **`79.2675`**
 
 ## 2. Research & Professional Practice (RP — Weight 0.30, Max 100)
 - **PU (35):** `P = 9` publications in `[2022, 2023, 2024]`
@@ -66,4 +66,4 @@ Computed directly from raw CSVs (`01_intake.csv` .. `19_zero_activity_INTENT.csv
 
 ## 6. Overall Weighted Score
 - Formula: `(TLR * 0.30) + (RP * 0.30) + (GO * 0.20) + (OI * 0.10) + (PR * 0.10)`
-- Arithmetic: `(65.7675 * 0.30) + (71.8333 * 0.30) + (71.7708 * 0.20) + (72.6667 * 0.10) + (75.0000 * 0.10)` = **`70.4011`**
+- Arithmetic: `(79.2675 * 0.30) + (71.8333 * 0.30) + (71.7708 * 0.20) + (72.6667 * 0.10) + (75.0000 * 0.10)` = **`74.4511`**

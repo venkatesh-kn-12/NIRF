@@ -1,0 +1,6 @@
+﻿dataset,programme,batch,graduationYear,approvedIntake,eligibleGraduates,graduatesInStipulatedTime,examinationPassCount,placedCount,higherStudiesCount,placementHigherStudiesOverlap,uniquePositiveOutcomes,authoritativeOutcomeMode,notes
+SYNTHETIC_TEST_ONLY,MCA,2020-2022,2022,12,12,10,12,8,3,1,10,DETAIL,Aggregate placement counts are reconciliation only; do not add to detailed student outcomes
+SYNTHETIC_TEST_ONLY,MCA,2021-2023,2023,12,12,10,12,8,3,1,10,DETAIL,Aggregate placement counts are reconciliation only; do not add to detailed student outcomes
+SYNTHETIC_TEST_ONLY,MCA,2022-2024,2024,12,12,10,12,8,3,1,10,DETAIL,Aggregate placement counts are reconciliation only; do not add to detailed student outcomes
+SYNTHETIC_TEST_ONLY,MCA,2023-2025,2025,12,12,10,12,8,3,1,10,DETAIL,Aggregate placement counts are reconciliation only; do not add to detailed student outcomes
+SYNTHETIC_TEST_ONLY,MCA,2024-2026,2026,12,12,10,12,8,3,1,10,DETAIL,Aggregate placement counts are reconciliation only; do not add to detailed student outcomes

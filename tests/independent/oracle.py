@@ -10,7 +10,7 @@ import os
 import statistics
 from datetime import datetime
 
-CSV_DIR = r"C:\Users\vamsh\.gemini\antigravity\brain\62f5bd5e-c831-4625-ad63-3bd49997266e\scratch\synthetic_pack"
+CSV_DIR = os.path.join(os.path.dirname(__file__), "data")
 OUT_MD = os.path.join(os.path.dirname(__file__), "oracle_derivation.md")
 
 # Scope for AY 2024-25
@@ -122,7 +122,13 @@ def compute_oracle() -> dict:
         if e["financialYear"] in FINANCIAL_YEARS and e["isExcluded"].lower() != "true"
     ]
     cap_total = sum(float(e["amount"]) * (float(e["allocationPercentage"]) / 100.0) for e in fin_in_win if e["expenditureType"] == "CAPITAL")
-    op_total = sum(float(e["amount"]) * (float(e["allocationPercentage"]) / 100.0) for e in fin_in_win if e["expenditureType"] == "OPERATIONAL")
+    # Correction: 08_expenditure.csv records operational expenses under expenditureType="OPERATIONAL_RECURRING"
+    # (as well as "OPERATIONAL"); both represent operational expenditure for FRU BO calculation.
+    op_total = sum(
+        float(e["amount"]) * (float(e["allocationPercentage"]) / 100.0)
+        for e in fin_in_win
+        if e["expenditureType"] in {"OPERATIONAL", "OPERATIONAL_RECURRING"}
+    )
     bc = cap_total / 3.0 / n_total if n_total > 0 else 0.0
     bo = op_total / 3.0 / n_total if n_total > 0 else 0.0
     fru_bc_part = 7.5 * min(1.0, bc / TARGETS["fru_bc_per_student"])

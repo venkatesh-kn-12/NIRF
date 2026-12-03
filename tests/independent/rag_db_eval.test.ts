@@ -272,7 +272,7 @@ async function main() {
       const ansLower = res.answer.toLowerCase();
       const matched = c.expectedSubstrings.every((s) => ansLower.includes(s.toLowerCase()));
       if (matched) answerableCorrect++;
-      else console.log(`  [MISS] ${c.id}: expected ${JSON.stringify(c.expectedSubstrings)} | got: ${res.answer.slice(0, 140)}`);
+      else console.log(`  [MISS] ${c.id}\n    Q: ${c.question}\n    Expected: ${JSON.stringify(c.expectedSubstrings)}\n    Actual: ${res.answer}\n    Citations: ${res.citations.map((ct) => `${ct.sourceType}:${ct.sourceId}`).join(", ")}`);
 
       for (const cit of res.citations) {
         totalCitations++;

@@ -524,13 +524,12 @@ export async function resolveApprovedMetricInputs(
 
   const yearsCount = Math.max(1, reportingYearsCount || rpWindow.yearsCount || 3);
   const totalStudentBody = enrolledStudents + phdEnrolled;
-  const studentDenominator = Math.max(1, totalStudentBody);
 
   const annualCapital = capitalExpenditureTotal / yearsCount;
   const annualOperational = operationalExpenditureTotal / yearsCount;
 
-  const capitalExpenditurePerStudent = annualCapital / studentDenominator;
-  const operationalExpenditurePerStudent = annualOperational / studentDenominator;
+  const capitalExpenditurePerStudent = totalStudentBody > 0 ? annualCapital / totalStudentBody : 0;
+  const operationalExpenditurePerStudent = totalStudentBody > 0 ? annualOperational / totalStudentBody : 0;
 
   // 5. Research & IPR Analytics (PU, QP, IPR, FPPP)
   // —— Publications ——
