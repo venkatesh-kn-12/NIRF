@@ -631,7 +631,7 @@ export async function commitExtractionToDraftRecord(
     department: "MCA",
     academicYear: job.academicYear || "2024-25",
     reportingPeriod: "NIRF-2025",
-    status: "RECORDED", // Data-entry confirmation saves directly as RECORDED
+    status: "DRAFT", // AI extraction MUST commit as DRAFT, never RECORDED/APPROVED
   };
 
   const evidence = job.evidenceId as any;

@@ -161,7 +161,7 @@ async function runVerificationWorkflowTests() {
     academicYear: "2023-24",
     reportingPeriod: "TEST-VERIFY",
     programme: "MCA",
-    batchYear: 2021,
+    batch: "2021-2023",
     eligibleGraduates: 60,
     graduatesInStipulatedTime: 75, // MISMATCH: 75 > 60!
     examinationPassCount: 60,

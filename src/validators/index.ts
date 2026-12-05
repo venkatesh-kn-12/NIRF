@@ -2,8 +2,16 @@ import { z } from "zod";
 
 export const evidenceReferenceSchema = z.object({
   fileName: z.string().min(1, "File name is required"),
-  fileUrl: z.string().url("Valid evidence file URL required"),
+  fileUrl: z
+    .string()
+    .min(1, "Valid evidence file URL required")
+    .refine(
+      (val) => val.startsWith("/") || /^https?:\/\/.+/.test(val),
+      "Valid evidence file URL or relative path required"
+    ),
   fileSize: z.number().nonnegative().default(0),
+  uploadedAt: z.coerce.date().optional(),
+  uploadedBy: z.any().optional().nullable(),
 });
 
 export const reviewDecisionSchema = z.object({
@@ -18,6 +26,17 @@ const commonFields = {
   department: z.literal("MCA").default("MCA"),
   academicYear: z.string().min(4, "Academic year required (e.g. 2023-24)").default("2023-24"),
   reportingPeriod: z.string().default("NIRF-2025"),
+  status: z
+    .enum([
+      "DRAFT",
+      "RECORDED",
+      "ARCHIVED",
+      "SUBMITTED",
+      "APPROVED",
+      "REJECTED",
+      "CORRECTION_REQUESTED",
+    ])
+    .optional(),
   assignedTo: z.string().optional().nullable(),
   evidenceReferences: z.array(evidenceReferenceSchema).optional().default([]),
 };

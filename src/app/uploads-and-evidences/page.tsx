@@ -65,6 +65,7 @@ interface EvidenceDoc {
 }
 
 const DOCUMENT_TAXONOMY = [
+  { type: "NIRF_DCS_PDF", label: "NIRF DCS PDF (Official Institutional Data)", schema: "Rule + LLM Staging & Admin Review" },
   { type: "Faculty", label: "Faculty List & Service Registers (TLR 1.2)", schema: "FSR / FQE / Designations" },
   { type: "Student", label: "Student Intake & Enrolment Register (SS / TLR)", schema: "Intake / PRN / Domicile / Demographics" },
   { type: "FinanceRecord", label: "Financial Audited Balance Statements (FRU)", schema: "Capital & Operational Expenditures" },
@@ -90,6 +91,7 @@ export default function UploadsAndEvidencesPage() {
   const [academicYear, setAcademicYear] = useState<string>("2024-25");
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dcsSuccessMsg, setDcsSuccessMsg] = useState<string | null>(null);
 
   // Active Job State
   const [activeJob, setActiveJob] = useState<ExtractionJob | null>(null);
@@ -184,10 +186,32 @@ export default function UploadsAndEvidencesPage() {
 
     setUploading(true);
     setUploadError(null);
+    setDcsSuccessMsg(null);
     setCommitSuccess(null);
     setCommitError(null);
 
     try {
+      if (selectedRecordType === "NIRF_DCS_PDF") {
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        const dcsRes = await fetch("/api/dcs/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const dcsData = await dcsRes.json();
+        if (!dcsRes.ok || !dcsData.ok) {
+          throw new Error(dcsData.error || "Failed to parse NIRF DCS PDF");
+        }
+        setDcsSuccessMsg(
+          dcsData.idempotent
+            ? "This NIRF DCS PDF was already staged for this cycle. Open DCS Admin Review to inspect or approve."
+            : `Staged NIRF ${dcsData.submission?.nirfYear ?? ""} DCS PDF (${dcsData.submission?.sections?.length ?? 0} sections). Open DCS Admin Review to approve.`
+        );
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+
       // 1. Upload evidence file
       const fd = new FormData();
       fd.append("file", selectedFile);
@@ -408,6 +432,19 @@ export default function UploadsAndEvidencesPage() {
                   Step 1
                 </span>
               </div>
+
+              {dcsSuccessMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
+                  <span>{dcsSuccessMsg}</span>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/dcs-review")}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800"
+                  >
+                    Open DCS Review
+                  </button>
+                </div>
+              )}
 
               {/* Drag & Drop Zone */}
               <div>

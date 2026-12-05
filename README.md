@@ -6,6 +6,24 @@ Built strictly in adherence to the official **NIRF Engineering 2025 Methodology*
 
 ---
 
+## Switching Between Local Test Database and MongoDB Atlas
+
+The application reads `MONGODB_URI` and `MONGODB_DB` from `.env.local` (never commit `.env.local`).
+
+- **Local DCS Test Database** (displays a `TEST DATABASE` banner in the UI):
+  ```env
+  MONGODB_URI=mongodb://127.0.0.1:27017/mca_nirf_dcs_test
+  MONGODB_DB=mca_nirf_dcs_test
+  ```
+- **Switch back to MongoDB Atlas (Production):**
+  Update `.env.local` with your Atlas connection string and `MONGODB_DB=mca_nirf`, then restart `npm run dev` / `npm start`:
+  ```env
+  MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-host>/mca_nirf
+  MONGODB_DB=mca_nirf
+  ```
+
+---
+
 ## 1. NIRF Engineering 2025 Metric Specifications
 
 ### Overall Parameter Weights & Max Marks

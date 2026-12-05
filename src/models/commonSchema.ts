@@ -7,7 +7,7 @@ export const EvidenceReferenceSchema = new Schema<IEvidenceReference>(
     fileUrl: { type: String, required: true },
     fileSize: { type: Number, required: true, default: 0 },
     uploadedAt: { type: Date, default: Date.now },
-    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: false, default: null },
   },
   { _id: true }
 );
