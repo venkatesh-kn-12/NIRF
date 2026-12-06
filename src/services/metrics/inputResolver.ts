@@ -14,6 +14,7 @@ import { DoctoralEnrolmentStatement } from "@/models/DoctoralEnrolmentStatement"
 import { FacultyReportingFact } from "@/models/FacultyReportingFact";
 import { ZeroActivityDeclaration } from "@/models/ZeroActivityDeclaration";
 import { DoctoralAward } from "@/models/DoctoralAward";
+import { DcsSubmission } from "@/models/DcsSubmission";
 import {
   getRPReportingWindow,
   getGOReportingWindow,
@@ -26,6 +27,7 @@ import {
 export interface ResolvedMetricInputs {
   academicYear: string;
   department: "MCA";
+  dcsAggregateMetrics?: string[];
   rawSnapshot: Record<string, any>;
 
   // TLR inputs
@@ -528,8 +530,8 @@ export async function resolveApprovedMetricInputs(
   const annualCapital = capitalExpenditureTotal / yearsCount;
   const annualOperational = operationalExpenditureTotal / yearsCount;
 
-  const capitalExpenditurePerStudent = totalStudentBody > 0 ? annualCapital / totalStudentBody : 0;
-  const operationalExpenditurePerStudent = totalStudentBody > 0 ? annualOperational / totalStudentBody : 0;
+  let capitalExpenditurePerStudent = totalStudentBody > 0 ? annualCapital / totalStudentBody : 0;
+  let operationalExpenditurePerStudent = totalStudentBody > 0 ? annualOperational / totalStudentBody : 0;
 
   // 5. Research & IPR Analytics (PU, QP, IPR, FPPP)
   // —— Publications ——
@@ -1125,9 +1127,10 @@ export async function resolveApprovedMetricInputs(
     },
   };
 
-  return {
+  const out: ResolvedMetricInputs = {
     academicYear,
     department: "MCA",
+    dcsAggregateMetrics: [],
     rawSnapshot,
     studentStats: {
       totalApproved: totalApprovedStudents,
@@ -1270,5 +1273,180 @@ export async function resolveApprovedMetricInputs(
       configuredModel: configuredPerceptionModel,
     },
   };
+
+  // Institution-mode DCS Aggregate Fallback (never combined with row-level data for the same metric)
+  const dcsCycleId = `cycle-${Number(academicYear.slice(0, 4)) + 2}`;
+  const approvedDcs = await DcsSubmission.findOne({
+    $or: [{ cycleId: dcsCycleId }, { academicYear: `AY ${academicYear}` }],
+    status: "APPROVED",
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  if (approvedDcs && Array.isArray(approvedDcs.sections)) {
+    const secMap = new Map<string, any>();
+    for (const s of approvedDcs.sections) {
+      if (s.approvalStatus === "APPROVED") {
+        secMap.set(s.key, s.value || {});
+      }
+    }
+
+    // 1. Student Strength -> SS, FSR, FRU, RD, WD, ESCS (only when Student row-level collection is empty)
+    const stuSec = secMap.get("studentStrength");
+    if (out.studentStats.totalApproved === 0 && stuSec && Number(stuSec.total || 0) > 0) {
+      const total = Number(stuSec.total || 0);
+      const male = Number(stuSec.male || 0);
+      const female = Number(stuSec.female || 0);
+      const withinState = Number(stuSec.withinState || 0);
+      const outsideState = Number(stuSec.outsideState || 0);
+      const outsideCountry = Number(stuSec.outsideCountry || 0);
+      const eb = Number(stuSec.economicallyBackward || 0);
+      const sc = Number(stuSec.sociallyChallenged || 0);
+      const feeInst = Number(stuSec.feeInst || 0);
+
+      out.studentStats.totalApproved = total;
+      out.studentStats.enrolledStudents = total;
+      out.diversityStats.totalStudents = total;
+      out.diversityStats.homeStateCount = withinState;
+      out.diversityStats.otherStatesCount = outsideState;
+      out.diversityStats.internationalCount = outsideCountry;
+      out.diversityStats.unknownDomicileCount = 0;
+      out.diversityStats.womenStudentsCount = female;
+      out.diversityStats.menStudentsCount = male;
+      out.diversityStats.unknownGenderStudentsCount = 0;
+      out.diversityStats.womenStudentsPercentage = total > 0 ? (female / total) * 100 : 0;
+      out.diversityStats.economicallyChallengedCount = eb + sc;
+      out.diversityStats.fullTuitionSupportedStudentsCount = feeInst;
+      out.diversityStats.feeReimbursementPercentage = total > 0 ? (feeInst / total) * 100 : 0;
+
+      const totalBody = total + out.studentStats.phdEnrolled;
+      if (out.financeStats.totalApproved > 0 && totalBody > 0) {
+        const yrs = Math.max(1, out.financeStats.reportingYearsCount || 3);
+        out.financeStats.capitalExpenditurePerStudent = (out.financeStats.capitalExpenditureTotal / yrs) / totalBody;
+        out.financeStats.operationalExpenditurePerStudent = (out.financeStats.operationalExpenditureTotal / yrs) / totalBody;
+      }
+
+      out.dcsAggregateMetrics!.push("SS", "FSR", "FRU", "RD", "WD", "ESCS");
+    }
+
+    // 2. Placement & Higher Studies -> GPH, GUE, GMS (only when GraduationOutcome & PlacementRecord are empty)
+    const plSec = secMap.get("placementHigherStudies");
+    if (
+      out.graduationStats.totalApproved === 0 &&
+      out.placementStats.totalApproved === 0 &&
+      plSec &&
+      plSec.byYear
+    ) {
+      const years = Object.entries(plSec.byYear as Record<string, any>);
+      let totalGrad = 0;
+      let totalPlaced = 0;
+      let totalHs = 0;
+      const ugRates: number[] = [];
+      const salaries: number[] = [];
+
+      for (const [yr, row] of years) {
+        totalGrad += Number(row.graduating || 0);
+        totalPlaced += Number(row.placed || 0);
+        totalHs += Number(row.higherStudies || 0);
+        const ugIntake = Number(row.ugFirstYearIntake || 0);
+        const ugGrad = Number(row.ugGraduating || 0);
+        if (ugIntake > 0) {
+          ugRates.push((ugGrad / ugIntake) * 100);
+        }
+        if (Number(row.medianSalary || 0) > 0) {
+          salaries.push(Number(row.medianSalary));
+        }
+        out.graduationStats.cohortsCovered.push(yr);
+      }
+
+      if (totalGrad > 0) {
+        out.graduationStats.totalApproved = years.length;
+        out.graduationStats.eligibleGraduates = totalGrad;
+        out.graduationStats.graduatesInStipulatedTime = totalGrad;
+        out.graduationStats.stipulatedGraduationRate =
+          ugRates.length > 0 ? ugRates.reduce((a, b) => a + b, 0) / ugRates.length : 0;
+
+        out.placementStats.totalApproved = years.length;
+        out.placementStats.eligibleGraduates = totalGrad;
+        out.placementStats.placedCount = totalPlaced;
+        out.placementStats.higherStudiesCount = totalHs;
+        out.placementStats.uniquePositiveOutcomesCount = totalPlaced + totalHs;
+        out.placementStats.placementPercentage = (totalPlaced / totalGrad) * 100;
+        out.placementStats.higherStudiesPercentage = (totalHs / totalGrad) * 100;
+        out.placementStats.positiveOutcomeRate = ((totalPlaced + totalHs) / totalGrad) * 100;
+
+        if (salaries.length > 0) {
+          salaries.sort((a, b) => a - b);
+          const mid = Math.floor(salaries.length / 2);
+          out.placementStats.medianSalary =
+            salaries.length % 2 === 0 ? (salaries[mid - 1] + salaries[mid]) / 2 : salaries[mid];
+          out.placementStats.qualifyingSalariesCount = salaries.length;
+        }
+
+        out.dcsAggregateMetrics!.push("GPH", "GUE", "GMS");
+      }
+    }
+
+    // 3. PhD Graduated -> GPHD (only when DoctoralAward row-level records are empty)
+    const phdSec = secMap.get("phdDetails");
+    if (out.doctoralAwardStats.totalApproved === 0 && phdSec && phdSec.graduated) {
+      const ft = Object.values((phdSec.graduated.fullTime || {}) as Record<string, number>);
+      const pt = Object.values((phdSec.graduated.partTime || {}) as Record<string, number>);
+      const totalAwards = [...ft, ...pt].reduce((a, b) => a + Number(b || 0), 0);
+      if (totalAwards > 0) {
+        out.doctoralAwardStats.totalApproved = totalAwards;
+        out.doctoralAwardStats.totalAwardsInWindow = totalAwards;
+        out.doctoralAwardStats.avgAwardsPerYear = totalAwards / 3;
+        out.dcsAggregateMetrics!.push("GPHD");
+      }
+    }
+
+    // 4. Patents -> IPR (only when Patent row-level collection is empty)
+    const patSec = secMap.get("patents");
+    if (out.patentStats.totalApproved === 0 && patSec) {
+      const pubSum = Object.values((patSec.published || {}) as Record<string, number>).reduce(
+        (a, b) => a + Number(b || 0),
+        0
+      );
+      const grantSum = Object.values((patSec.granted || {}) as Record<string, number>).reduce(
+        (a, b) => a + Number(b || 0),
+        0
+      );
+      if (pubSum > 0 || grantSum > 0) {
+        out.patentStats.totalApproved = pubSum + grantSum;
+        out.patentStats.patentsPublished3Y = pubSum;
+        out.patentStats.patentsGranted3Y = grantSum;
+        out.dcsAggregateMetrics!.push("IPR");
+      }
+    }
+
+    // 5. Sponsored Research & Consultancy -> FPPP (only when ProjectConsultancy is empty)
+    const spSec = secMap.get("sponsoredResearch");
+    const conSec = secMap.get("consultancy");
+    if (out.projectStats.totalApproved === 0 && (spSec || conSec)) {
+      let spTotal = 0;
+      let conTotal = 0;
+      let projCount = 0;
+      for (const row of Object.values((spSec?.byYear || {}) as Record<string, any>)) {
+        spTotal += Number(row.amountReceived || 0);
+        projCount += Number(row.projects || 0);
+      }
+      for (const row of Object.values((conSec?.byYear || {}) as Record<string, any>)) {
+        conTotal += Number(row.amountReceived || 0);
+        projCount += Number(row.projects || 0);
+      }
+      if (projCount > 0 || spTotal > 0 || conTotal > 0) {
+        const denom = Math.max(1, out.projectStats.facultyDenominator || out.facultyStats.regularFacultyCount || 1);
+        out.projectStats.totalApproved = Math.max(1, projCount);
+        out.projectStats.researchFundingTotal = spTotal;
+        out.projectStats.consultancyTotal = conTotal;
+        out.projectStats.researchFundingAnnualPerFaculty = (spTotal / 3) / denom;
+        out.projectStats.consultancyAnnualPerFaculty = (conTotal / 3) / denom;
+        out.dcsAggregateMetrics!.push("FPPP");
+      }
+    }
+  }
+
+  return out;
 }
 

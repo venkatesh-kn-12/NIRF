@@ -19,6 +19,18 @@ export function evaluateMetric(
   metricCode: string,
   inputs: ResolvedMetricInputs
 ): EvaluatedMetricOutput {
+  const out = evaluateMetricCore(metricCode, inputs);
+  if (inputs.dcsAggregateMetrics?.includes(metricCode)) {
+    const existingNotes = out.result.trace.notes ? `${out.result.trace.notes} ` : "";
+    out.result.trace.notes = `${existingNotes}[source=DCS_AGGREGATE]`;
+  }
+  return out;
+}
+
+function evaluateMetricCore(
+  metricCode: string,
+  inputs: ResolvedMetricInputs
+): EvaluatedMetricOutput {
   switch (metricCode) {
     /* ────────────────────────── TLR ────────────────────────── */
     case "SS": {
@@ -833,8 +845,8 @@ export function evaluateMetric(
         };
       }
 
-      // Pending input check
-      if (eligibleGraduates <= 0 && uniquePositiveOutcomesCount <= 0) {
+      // Pending input check (use graduationStats.eligibleGraduates so placementEligible=Math.max(1,0) never masks missing data)
+      if (inputs.graduationStats.eligibleGraduates <= 0 && uniquePositiveOutcomesCount <= 0) {
         return {
           metricCode: "GPH",
           parameter: "GO",
@@ -1260,7 +1272,11 @@ export function evaluateMetric(
       } = inputs.facultyStats;
       const maxMarks = 30;
 
-      if (totalStudents <= 0 && regularFacultyCount <= 0) {
+      if (
+        totalStudents <= 0 ||
+        regularFacultyCount <= 0 ||
+        (womenStudentsCount === 0 && menStudentsCount === 0)
+      ) {
         return {
           metricCode: "WD",
           parameter: "OI",
@@ -1274,9 +1290,12 @@ export function evaluateMetric(
             maxMarks,
             trace: {
               formula: "WD = 15 × min(1.0, NWS / 50) + 15 × min(1.0, NWF / 20)",
-              steps: [{ step: "Records Check", expression: "No student or faculty records found", value: 0 }],
-              notes: "Requires student and faculty records.",
-              blockers: ["MISSING_INPUT: Student and faculty records required"],
+              steps: [
+                { step: "Student Gender Check", expression: `Total students: ${totalStudents}, Women: ${womenStudentsCount}, Men: ${menStudentsCount}`, value: totalStudents },
+                { step: "Regular Faculty Check", expression: `Women faculty: ${womenFacultyCount} of ${regularFacultyCount}`, value: regularFacultyCount },
+              ],
+              notes: "Requires both student gender distribution and regular faculty records (partial faculty-only value is never marked COMPUTED).",
+              blockers: ["MISSING_INPUT: Student gender distribution and regular faculty records required"],
             },
           },
         };

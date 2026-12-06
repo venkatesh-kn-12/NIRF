@@ -292,13 +292,7 @@ def parse_student_strength(tables: List[Dict[str, Any]]) -> Dict[str, Any]:
             for r_idx, row in enumerate(t["rows"][:3]):
                 row_l = [c.lower() for c in row]
                 for c_idx, c in enumerate(row_l):
-                    if "male" in c and "female" not in c:
-                        col_map["male"] = c_idx
-                    elif "female" in c:
-                        col_map["female"] = c_idx
-                    elif "total students" in c or c == "total":
-                        col_map["total"] = c_idx
-                    elif "within state" in c:
+                    if "within state" in c:
                         col_map["withinState"] = c_idx
                     elif "outside state" in c:
                         col_map["outsideState"] = c_idx
@@ -316,6 +310,12 @@ def parse_student_strength(tables: List[Dict[str, Any]]) -> Dict[str, Any]:
                         col_map["feePrivate"] = c_idx
                     elif "not receiving" in c:
                         col_map["feeNotReceiving"] = c_idx
+                    elif "no. of male" in c or (c == "male"):
+                        col_map["male"] = c_idx
+                    elif "no. of female" in c or (c == "female"):
+                        col_map["female"] = c_idx
+                    elif "total students" in c or c == "total":
+                        col_map["total"] = c_idx
                 if len(col_map) >= 6:
                     data_start = r_idx + 1
                     break
@@ -365,6 +365,8 @@ def parse_placement_blocks(tables: List[Dict[str, Any]]) -> Dict[str, Any]:
             raw_chunks.append("\n".join([" | ".join(r) for r in t["rows"]]))
             headers = [c.lower() for c in t["rows"][0]]
 
+            col_intake = next((i for i, c in enumerate(headers) if "intake" in c), None)
+            is_ug_table = "ug" in h or any("lateral" in c for c in headers)
             col_grad = next((i for i, c in enumerate(headers) if "graduating" in c), None)
             col_placed = next((i for i, c in enumerate(headers) if "placed" in c and "salary" not in c), None)
             col_salary = next((i for i, c in enumerate(headers) if "median salary" in c), None)
@@ -394,18 +396,26 @@ def parse_placement_blocks(tables: List[Dict[str, Any]]) -> Dict[str, Any]:
                 if not yr:
                     continue
 
+                intake_val = safe_int(row[col_intake]) if col_intake is not None and col_intake < len(row) else 0
                 grad = safe_int(row[col_grad]) if col_grad < len(row) else 0
                 placed = safe_int(row[col_placed]) if col_placed < len(row) else 0
                 salary = safe_int(row[col_salary]) if col_salary is not None and col_salary < len(row) else 0
                 hs = safe_int(row[col_hs]) if col_hs is not None and col_hs < len(row) else 0
 
                 entry = by_year.setdefault(yr, {
+                    "firstYearIntake": 0,
+                    "ugFirstYearIntake": 0,
+                    "ugGraduating": 0,
                     "graduating": 0,
                     "placed": 0,
                     "medianSalaries": [],
                     "medianSalary": 0,
                     "higherStudies": 0,
                 })
+                entry["firstYearIntake"] += intake_val or 0
+                if is_ug_table:
+                    entry["ugFirstYearIntake"] += intake_val or 0
+                    entry["ugGraduating"] += grad or 0
                 entry["graduating"] += grad or 0
                 entry["placed"] += placed or 0
                 if salary:
@@ -433,11 +443,18 @@ def parse_phd_details(tables: List[Dict[str, Any]], pages_text: List[str]) -> Di
         if "ph.d" in h or "doctoral program" in body or "students graduated" in body and "part time" in body:
             pages.append(t["page"])
             raw_chunks.append("\n".join([" | ".join(r) for r in t["rows"]]))
-            headers = [c.lower() for c in t["rows"][0]]
-            year_cols = {i: re.search(r"(20\d{2}-\d{2})", c).group(1) for i, c in enumerate(headers) if i > 0 and re.search(r"20\d{2}-\d{2}", c)}
+            year_cols: Dict[int, str] = {}
 
             for row in t["rows"]:
                 row_str = " ".join(row).lower()
+                found_years = {
+                    i: re.search(r"(20\d{2}-\d{2})", c.lower()).group(1)
+                    for i, c in enumerate(row)
+                    if i > 0 and re.search(r"20\d{2}-\d{2}", c)
+                }
+                if len(found_years) >= 2:
+                    year_cols = found_years
+                    continue
                 if "full time" in row_str and not year_cols:
                     nums = [safe_int(c) for c in row if safe_int(c) is not None]
                     if nums:

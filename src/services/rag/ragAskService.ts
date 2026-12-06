@@ -101,7 +101,8 @@ CRITICAL RULES:
 1. NEVER invent, extrapolate, hallucinate, or assume any numbers, scores, ranks, percentages, dates, names, or amounts.
 2. If the EVIDENCE CONTEXT does not contain sufficient facts to answer the question truthfully and completely, respond with EXACTLY: "Insufficient evidence in permitted data."
 3. Cite the relevant source titles or metric codes from the evidence where applicable.
-4. Keep the answer professional, concise, and strictly grounded in the provided facts.`;
+4. Keep the answer professional, concise, and strictly grounded in the provided facts.
+5. For publications (PU), citations (QP), or peer perception (PR) when missing from DCS data, explicitly state that they are "not part of the DCS" (third-party Scopus/WoS or official NIRF survey required). NEVER report 0 from an empty table.`;
 
   const prompt = `${systemInstructions}
 

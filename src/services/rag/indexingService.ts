@@ -11,6 +11,7 @@ import { PlacementRecord } from "@/models/PlacementRecord";
 import { SanctionedIntake } from "@/models/SanctionedIntake";
 import { Faculty } from "@/models/Faculty";
 import { DepartmentConfig } from "@/models/DepartmentConfig";
+import { DcsSubmission } from "@/models/DcsSubmission";
 import { NIRF_CYCLES, getRPReportingWindow, getScoreYearConfig } from "@/lib/reportingWindow";
 
 export interface IndexChunkDraft {
@@ -371,21 +372,108 @@ export async function buildDraftsForCycle(cycleId: string): Promise<IndexChunkDr
       },
     });
 
-    // Faculty individual summaries (FACULTY_AND_ABOVE, omitting personal contact phone/email)
-    for (const f of faculties) {
-      const isPhd = f.phdStatus === "AWARDED" || f.highestQualification?.toUpperCase().includes("PHD");
-      const spec = (f.researchDomains || []).join(", ") || "Computer Science / Applications";
+    // Faculty individual summaries (FACULTY_AND_ABOVE; capped to avoid embedding rate limits on large institute DCS imports)
+    if (faculties.length <= 30) {
+      for (const f of faculties) {
+        const isPhd = f.phdStatus === "AWARDED" || f.highestQualification?.toUpperCase().includes("PHD");
+        const spec = (f.researchDomains || []).join(", ") || "Computer Science / Applications";
+        drafts.push({
+          cycleId,
+          sourceType: "FACULTY",
+          sourceId: `faculty-${f._id}`,
+          accessLevel: "FACULTY_AND_ABOVE",
+          chunkText: `Faculty Profile: ${f.name}, Designation: ${f.designation}, Highest Qualification: ${f.highestQualification} (Ph.D: ${isPhd ? "Yes" : "No"}), Department: MCA. Research Domains: ${spec}.`,
+          metadata: {
+            title: `Faculty Profile: ${f.name}`,
+            name: f.name,
+            designation: f.designation,
+            isPhd,
+          },
+        });
+      }
+    }
+  }
+
+  // 9. STATIC NIRF METHODOLOGY CHUNKS (version & source cited)
+  drafts.push({
+    cycleId,
+    sourceType: "DOCUMENT",
+    sourceId: `methodology-weights-${cycleId}`,
+    accessLevel: "ALL_ROLES",
+    chunkText: `NIRF India Rankings 2025 Engineering Methodology (Version: NIRF_ENGINEERING_2025, Source: NIRF Engineering Methodology PDF): Five ranking parameters and weights: 1. Teaching, Learning & Resources (TLR): 100 marks, weight 0.30 (SS 20, FSR 30, FQE 20, FRU 30); 2. Research and Professional Practice (RP): 100 marks, weight 0.30 (PU 35, QP 40, IPR 15, FPPP 10); 3. Graduation Outcomes (GO): 100 marks, weight 0.20 (GPH 40, GUE 15, GMS 25, GPHD 20); 4. Outreach and Inclusivity (OI): 100 marks, weight 0.10 (RD 30, WD 30, ESCS 20, PCS 20); 5. Perception (PR): 100 marks, weight 0.10. Overall Score = 0.30*TLR + 0.30*RP + 0.20*GO + 0.10*OI + 0.10*PR.`,
+    metadata: {
+      title: "NIRF Engineering 2025 Parameters & Weights",
+      version: "NIRF_ENGINEERING_2025",
+      source: "NIRF Engineering Methodology PDF",
+    },
+  });
+
+  drafts.push({
+    cycleId,
+    sourceType: "DOCUMENT",
+    sourceId: `methodology-dcs-scope-${cycleId}`,
+    accessLevel: "ALL_ROLES",
+    chunkText: `NIRF Methodology & DCS Scope (Version: NIRF_ENGINEERING_2025, Source: NIRF Engineering Methodology PDF): Publications (PU, 35 marks), Quality of Publications / Citations (QP, 40 marks), and Peer & Employer Perception (PR, 100 marks) are NOT part of the NIRF DCS PDF — they are sourced from third-party databases (Scopus/Web of Science) and official NIRF surveys. Without those third-party inputs and official NIRF scoring functions f(x), an exact official NIRF overall score or official NIRF rank cannot be computed or determined from DCS data alone.`,
+    metadata: {
+      title: "NIRF DCS Scope & Missing External Inputs",
+      version: "NIRF_ENGINEERING_2025",
+      source: "NIRF Engineering Methodology PDF",
+    },
+  });
+
+  // 10. APPROVED DCS SUBMISSION SECTIONS (institution-mode aggregates with access levels)
+  const approvedDcs = await DcsSubmission.findOne({ cycleId, status: "APPROVED" }).sort({ createdAt: -1 }).lean();
+  if (approvedDcs && Array.isArray(approvedDcs.sections)) {
+    const publicSections = new Set(["studentStrength", "placementHigherStudies", "patents", "sanctionedIntake", "phdDetails", "pcsFacilities"]);
+    for (const sec of approvedDcs.sections) {
+      if (sec.approvalStatus !== "APPROVED") continue;
+      const accessLevel: RagAccessLevel = publicSections.has(sec.key) ? "ALL_ROLES" : "FACULTY_AND_ABOVE";
+      let summaryText = "";
+      const v = (sec.value || {}) as Record<string, any>;
+
+      if (sec.key === "studentStrength") {
+        summaryText = `Approved DCS Student Strength for ${approvedDcs.instituteName} (${approvedDcs.irId}, ${cycleId}): Total Enrolled Students = ${v.total} (Male: ${v.male}, Female: ${v.female}, Women %: ${v.total ? ((v.female / v.total) * 100).toFixed(2) : 0}%). Domicile: Within State = ${v.withinState}, Outside State = ${v.outsideState}, Outside Country = ${v.outsideCountry}. Economically Backward = ${v.economicallyBackward}, Socially Challenged = ${v.sociallyChallenged}. Fee reimbursement (Gov/Inst/Private/None): ${v.feeGov}/${v.feeInst}/${v.feePrivate}/${v.feeNotReceiving}.`;
+      } else if (sec.key === "placementHigherStudies") {
+        const rows = Object.entries((v.byYear || {}) as Record<string, any>);
+        const totGrad = rows.reduce((s, [, r]) => s + Number(r.graduating || 0), 0);
+        const totPlaced = rows.reduce((s, [, r]) => s + Number(r.placed || 0), 0);
+        const totHs = rows.reduce((s, [, r]) => s + Number(r.higherStudies || 0), 0);
+        const pctPlaced = totGrad > 0 ? ((totPlaced / totGrad) * 100).toFixed(2) : "0.00";
+        const pctHs = totGrad > 0 ? ((totHs / totGrad) * 100).toFixed(2) : "0.00";
+        summaryText = `Approved DCS Placement & Higher Studies for ${approvedDcs.instituteName} (${cycleId}): 3-Year Total Graduating = ${totGrad}, Total Placed = ${totPlaced} (${pctPlaced}%), Higher Studies = ${totHs} (${pctHs}%). Per-year: ${rows.map(([yr, r]) => `${yr}: grad=${r.graduating}, placed=${r.placed}, medianSalary=₹${r.medianSalary}, hs=${r.higherStudies}`).join("; ")}.`;
+      } else if (sec.key === "patents") {
+        const pub = Object.entries((v.published || {}) as Record<string, number>);
+        const gr = Object.entries((v.granted || {}) as Record<string, number>);
+        const pubSum = pub.reduce((s, [, n]) => s + Number(n || 0), 0);
+        const grSum = gr.reduce((s, [, n]) => s + Number(n || 0), 0);
+        summaryText = `Approved DCS Patents (IPR) for ${approvedDcs.instituteName} (${cycleId}): Total Patents Published (3Y) = ${pubSum} (${pub.map(([y, n]) => `${y}:${n}`).join(", ")}). Total Patents Granted (3Y) = ${grSum} (${gr.map(([y, n]) => `${y}:${n}`).join(", ")}).`;
+      } else if (sec.key === "capitalExpenditure" || sec.key === "operationalExpenditure") {
+        const totals = Object.entries((v.totalsByYear || {}) as Record<string, number>);
+        const sum3 = totals.reduce((s, [, n]) => s + Number(n || 0), 0);
+        const avg3 = totals.length > 0 ? Math.round(sum3 / totals.length) : 0;
+        summaryText = `Approved DCS ${sec.title} for ${approvedDcs.instituteName} (${cycleId}): 3-Year Total = ₹${sum3.toLocaleString("en-IN")}, 3-Year Average = ₹${avg3.toLocaleString("en-IN")}. Breakdown: ${totals.map(([y, n]) => `${y}=₹${Number(n).toLocaleString("en-IN")}`).join(", ")}.`;
+      } else if (sec.key === "sponsoredResearch" || sec.key === "consultancy") {
+        const rows = Object.entries((v.byYear || {}) as Record<string, any>);
+        const totAmt = rows.reduce((s, [, r]) => s + Number(r.amountReceived || 0), 0);
+        summaryText = `Approved DCS ${sec.title} for ${approvedDcs.instituteName} (${cycleId}): 3-Year Total Received = ₹${totAmt.toLocaleString("en-IN")}. Breakdown: ${rows.map(([y, r]) => `${y}: projects=${r.projects}, amount=₹${Number(r.amountReceived || 0).toLocaleString("en-IN")}`).join("; ")}.`;
+      } else if (sec.key === "facultyDetails") {
+        summaryText = `Approved DCS Faculty Summary for ${approvedDcs.instituteName} (${cycleId}): Total Rows = ${v.totalRows}, Regular = ${v.regularCount}, Adhoc/Visiting = ${v.adhocCount}, Regular Currently Working = ${v.regularCurrentlyWorking}, Regular Currently Working Ph.D. = ${v.regularCurrentlyWorkingPhd}.`;
+      } else {
+        const preview = JSON.stringify(v).slice(0, 600);
+        summaryText = `Approved DCS ${sec.title} for ${approvedDcs.instituteName} (${cycleId}): ${preview}`;
+      }
+
       drafts.push({
         cycleId,
-        sourceType: "FACULTY",
-        sourceId: `faculty-${f._id}`,
-        accessLevel: "FACULTY_AND_ABOVE",
-        chunkText: `Faculty Profile: ${f.name}, Designation: ${f.designation}, Highest Qualification: ${f.highestQualification} (Ph.D: ${isPhd ? "Yes" : "No"}), Department: MCA. Research Domains: ${spec}.`,
+        sourceType: "DOCUMENT",
+        sourceId: `dcs-${approvedDcs._id}-${sec.key}`,
+        accessLevel,
+        chunkText: summaryText,
         metadata: {
-          title: `Faculty Profile: ${f.name}`,
-          name: f.name,
-          designation: f.designation,
-          isPhd,
+          title: `DCS ${sec.title} (${approvedDcs.nirfYear})`,
+          sectionKey: sec.key,
+          sourcePages: sec.sourcePages,
+          source: "DCS_APPROVED",
         },
       });
     }
