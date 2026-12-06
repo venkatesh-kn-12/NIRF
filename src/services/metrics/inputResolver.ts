@@ -85,6 +85,9 @@ export interface ResolvedMetricInputs {
     configuredPubTargetPerFaculty?: number;
     configuredCitationTargetWindow?: number;
     configuredQpModel?: string;
+    isScopusOnlyEstimate?: boolean;
+    hasLifetimeCitedByOnly?: boolean;
+    scopusMissingReason?: string;
   };
   patentStats: {
     totalApproved: number;
@@ -550,18 +553,48 @@ export async function resolveApprovedMetricInputs(
   // Q1/Q2 counting — deduplicate by pub _id (a paper is counted once even with multiple quartile entries)
   const distinctQ1Q2PubIds = new Set<string>();
   let quartileCoveredCount = 0;  // pubs with at least one quartile entry
+  const seenInWindowKeys = new Set<string>();
+  const allowedDocTypes = (process.env.SCOPUS_ALLOWED_DOCTYPES || "")
+    .split(",")
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  let hasScopusSource = false;
+  let hasWosSource = false;
+  let hasLifetimeCitedByOnly = false;
 
   for (const pub of publications) {
     if ((pub as any).retractionStatus === true || (pub as any).retractionStatus === "RETRACTED") {
       continue;
     }
 
+    if (allowedDocTypes.length > 0 && !allowedDocTypes.includes(String((pub as any).publicationType || "").toUpperCase())) {
+      continue;
+    }
+
+    const dedupeKey = String(
+      (pub as any).documentId ||
+      (pub as any).normalizedDoi ||
+      (pub as any).doi ||
+      (pub as any)._id
+    ).toLowerCase();
+
     const isInWindow = isPublicationInWindow((pub as any).publicationYear, rpWindow);
     if (isInWindow) {
+      if (seenInWindowKeys.has(dedupeKey)) continue;
+      seenInWindowKeys.add(dedupeKey);
       inWindowPublicationsCount++;
     }
 
     const idx = (pub.indexing || "").toUpperCase();
+    if (idx.includes("SCOPUS") || (pub as any).indexingList?.some((il: any) => il.sourceName === "SCOPUS")) {
+      hasScopusSource = true;
+    }
+    if (idx.includes("WEB_OF_SCIENCE") || (pub as any).indexingList?.some((il: any) => il.sourceName === "WEB_OF_SCIENCE")) {
+      hasWosSource = true;
+    }
+    if ((pub as any).citationWindow === "LIFETIME_CITED_BY_NOT_WINDOWED") {
+      hasLifetimeCitedByOnly = true;
+    }
     const hasIndexedSource =
       idx.includes("SCOPUS") ||
       idx.includes("WEB_OF_SCIENCE") ||
@@ -1187,6 +1220,12 @@ export async function resolveApprovedMetricInputs(
       configuredPubTargetPerFaculty: deptConfig?.rpSettings?.pubTargetPerFacultyPerYear ?? 1.0,
       configuredCitationTargetWindow: deptConfig?.rpSettings?.citationTargetPerFacultyWindow ?? 5.0,
       configuredQpModel: deptConfig?.rpSettings?.qpModel ?? "QP_CITATIONS_AND_QUARTILE_V1",
+      isScopusOnlyEstimate: hasScopusSource && !hasWosSource,
+      hasLifetimeCitedByOnly,
+      scopusMissingReason:
+        inWindowPublicationsCount === 0 && !process.env.SCOPUS_API_KEY
+          ? "Missing SCOPUS_API_KEY or institutional entitlement"
+          : undefined,
     },
     patentStats: {
       totalApproved: totalApprovedPatents,

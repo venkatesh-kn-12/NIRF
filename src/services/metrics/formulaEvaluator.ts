@@ -322,8 +322,13 @@ function evaluateMetricCore(
         conflictWithZeroDeclaration: pubConflict,
         reportingWindowDescription,
         configuredPubTargetPerFaculty = 1.0,
+        isScopusOnlyEstimate,
+        scopusMissingReason,
       } = inputs.publicationStats;
       const { regularFacultyCount } = inputs.facultyStats;
+      const { approvedIntake, enrolledStudents, phdEnrolled } = inputs.studentStats;
+      const N = (approvedIntake > 0 ? approvedIntake : enrolledStudents) + phdEnrolled;
+      const FRQ = Math.max(Math.ceil(N / 15), regularFacultyCount);
       const F = regularFacultyCount;
 
       // Zero-conflict guard: cannot declare zero while actual publications exist
@@ -413,8 +418,14 @@ function evaluateMetricCore(
             trace: {
               formula: `PU = 35 × min(1.0, P / (F × 3 × ${configuredPubTargetPerFaculty}))`,
               steps: [{ step: "Publications Check", expression: "In-window recorded publications = 0", value: 0 }],
-              notes: "Requires recorded faculty research publication records within the 3-year window.",
-              blockers: ["MISSING_INPUT: Recorded publications required or zero activity declaration needed"],
+              notes: scopusMissingReason
+                ? `Pending Scopus/WoS input: ${scopusMissingReason}.`
+                : "Requires recorded faculty research publication records within the 3-year window.",
+              blockers: [
+                scopusMissingReason
+                  ? `MISSING_INPUT: ${scopusMissingReason}`
+                  : "MISSING_INPUT: Recorded publications required or zero activity declaration needed",
+              ],
             },
           },
           notes: "Requires recorded publication records.",
@@ -445,7 +456,7 @@ function evaluateMetricCore(
               { step: "3-Year Target P", expression: `${F} × 3 × ${configuredPubTargetPerFaculty} = ${targetP}`, value: targetP },
               { step: "Total Simulated PU", expression: `35 × min(1.0, ${pubCount} / ${targetP})`, value: rawScore },
             ],
-            notes: `DEPARTMENTAL_SIMULATION_RULE: Benchmarked against ${configuredPubTargetPerFaculty} indexed publication per faculty per year over 3 years.`,
+            notes: `DEPARTMENTAL_SIMULATION_RULE: Benchmarked against ${configuredPubTargetPerFaculty} indexed publication per faculty per year over 3 years. FRQ=max(N/15, F)=${FRQ}.${isScopusOnlyEstimate ? " [SCOPUS_ONLY_ESTIMATE] (NIRF also uses Web of Science). [Pret=PENDING_INPUT]" : ""}`,
           },
         },
       };
@@ -466,6 +477,9 @@ function evaluateMetricCore(
         reportingWindowDescription,
         configuredCitationTargetWindow = 5.0,
         configuredQpModel = "QP_CITATIONS_AND_QUARTILE_V1",
+        isScopusOnlyEstimate,
+        hasLifetimeCitedByOnly,
+        scopusMissingReason,
       } = inputs.publicationStats;
       const { regularFacultyCount } = inputs.facultyStats;
       const F = Math.max(1, regularFacultyCount);
@@ -489,8 +503,16 @@ function evaluateMetricCore(
               steps: [{ step: "Publications Check", expression: pubZeroDeclared ? "Zero declared" : "In-window publications = 0", value: 0 }],
               notes: pubZeroDeclared
                 ? "Zero publications declared — QP = 0."
+                : scopusMissingReason
+                ? `Pending Scopus/WoS input: ${scopusMissingReason}.`
                 : "Requires recorded research publications to compute quality and citation metrics.",
-              blockers: pubZeroDeclared ? [] : ["MISSING_INPUT: Recorded publications required"],
+              blockers: pubZeroDeclared
+                ? []
+                : [
+                    scopusMissingReason
+                      ? `MISSING_INPUT: ${scopusMissingReason}`
+                      : "MISSING_INPUT: Recorded publications required",
+                  ],
             },
           },
         };
@@ -546,7 +568,7 @@ function evaluateMetricCore(
               { step: "Quality Term (max 20)", expression: hasQuartileData ? `20 × (${distinctQ1Q2Count} / ${pubCount})` : "Omitted — no data", value: qualityScore },
               { step: "Total Simulated QP", expression: `${citationScore} + ${qualityScore}`, value: rawScore },
             ],
-            notes: `DEPARTMENTAL_SIMULATION_RULE: Model ${configuredQpModel}. Citation target: ${configuredCitationTargetWindow} cumulative citations per regular faculty over the 3-year observation window (~${(configuredCitationTargetWindow / 3).toFixed(2)}/yr). ${citationTermNote} ${qualityTermNote}${hasPartialData ? " Partial score based on available data." : ""}`,
+            notes: `DEPARTMENTAL_SIMULATION_RULE: Model ${configuredQpModel}. Citation target: ${configuredCitationTargetWindow} cumulative citations per regular faculty over the 3-year observation window (~${(configuredCitationTargetWindow / 3).toFixed(2)}/yr). ${citationTermNote} ${qualityTermNote}${hasPartialData ? " Partial score based on available data." : ""}${isScopusOnlyEstimate ? " [SCOPUS_ONLY_ESTIMATE] (NIRF also uses Web of Science)." : ""}${hasLifetimeCitedByOnly ? " [LIFETIME_CITED_BY_NOT_WINDOWED] [TOP25P=PENDING_INPUT] [Pret=PENDING_INPUT]" : ""}`,
           },
         },
         notes: hasPartialData ? `Partial QP: citation coverage ${citationCoveragePercent}%, quartile coverage ${quartileCoveragePercent}%. Missing entries not assumed zero/Q3/Q4.` : undefined,
