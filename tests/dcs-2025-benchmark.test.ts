@@ -9,9 +9,10 @@ for (const line of fsSync.readFileSync(path.join(process.cwd(), ".env.local"), "
 
 import { connectDB } from "../src/lib/db";
 import { User } from "../src/models/User";
+import { DcsSubmission } from "../src/models/DcsSubmission";
 import { RagChunk } from "../src/models/RagChunk";
 import { evaluateMetric } from "../src/services/metrics/formulaEvaluator";
-import { ResolvedMetricInputs } from "../src/services/metrics/inputResolver";
+import { ResolvedMetricInputs, resolveApprovedMetricInputs } from "../src/services/metrics/inputResolver";
 import { runDeterministicMetricComputation } from "../src/services/metrics/metricComputationService";
 import { indexCycle } from "../src/services/rag/indexingService";
 import { askRag } from "../src/services/rag/ragAskService";
@@ -242,10 +243,10 @@ async function run() {
   results.push({
     id: "CALC-04",
     area: "CALCULATION",
-    check: "GUE (University Exam Proxy from DCS placement table, source=DCS_AGGREGATE)",
-    expected: "14.88 / 15 + source=DCS_AGGREGATE",
+    check: "GUE (UG+PG from DCS placement table, source=DCS_AGGREGATE)",
+    expected: "15.00 / 15 + source=DCS_AGGREGATE",
     actual: `${gueScore.toFixed(2)} / 15 (tagged=${gueTagged})`,
-    category: Math.abs(gueScore - 14.88) < 0.05 && gueTagged ? "CORRECT" : "WRONG",
+    category: Math.abs(gueScore - 15.0) < 0.05 && gueTagged ? "CORRECT" : "WRONG",
   });
 
   const gphScore = Number(byCode.GPH?.result?.rawScore ?? 0);
@@ -280,7 +281,7 @@ async function run() {
   });
 
   const fqeScore = Number(byCode.FQE?.result?.rawScore ?? 0);
-  const expectedFqe = 13.19; // Independent calculation from raw DB: FRA=90/240=37.5% -> FQ=3.9474; E=(65,85,61)/211 -> FE=9.2417; Total=13.1891
+  const expectedFqe = 13.13; // Independent calculation: 87 PhD / max(201, ceil(3832/15)=256)=256 -> FQ=3.5773; FE(65,85,61 over 201)=9.5522 -> 13.1295
   results.push({
     id: "CALC-08",
     area: "CALCULATION",
@@ -289,6 +290,62 @@ async function run() {
     actual: `${fqeScore.toFixed(2)} / 20 (diff=${Math.abs(fqeScore - expectedFqe).toFixed(4)})`,
     category: byCode.FQE?.status === "COMPUTED" && Math.abs(fqeScore - expectedFqe) <= 0.05 ? "CORRECT" : "WRONG",
   });
+
+  // Cycle isolation test: 2025 cycle (2023-24) must NEVER read 2026 cycle data
+  const temp2026 = await DcsSubmission.create({
+    fileHash: `temp-isolation-2026-${Date.now()}`,
+    fileName: "isolation-2026.pdf",
+    department: "MCA",
+    instituteName: "Isolation Test",
+    irId: "IR-E-C-99999",
+    category: "ENGINEERING",
+    nirfYear: 2026,
+    cycleId: "cycle-2026",
+    academicYear: "AY 2024-25",
+    pageCount: 1,
+    sections: [
+      {
+        key: "sanctionedIntake",
+        title: "Sanctioned Intake",
+        value: { byYear: { "2024-25": 5000 } },
+        sourcePages: [1],
+        rawText: "",
+        extractedBy: "RULES",
+        validationFlags: [],
+        failedRules: false,
+        approvalStatus: "APPROVED",
+      },
+      {
+        key: "studentStrength",
+        title: "Student Strength",
+        value: { total: 9999, male: 5000, female: 4999, withinState: 9000, outsideState: 999, outsideCountry: 0 },
+        sourcePages: [1],
+        rawText: "",
+        extractedBy: "RULES",
+        validationFlags: [],
+        failedRules: false,
+        approvalStatus: "APPROVED",
+      },
+    ],
+    status: "APPROVED",
+    uploadedBy: admin._id,
+  });
+  try {
+    const isolatedInputs = await resolveApprovedMetricInputs("2023-24");
+    const isoPass =
+      isolatedInputs.studentStats.approvedIntake === 3780 &&
+      isolatedInputs.studentStats.enrolledStudents === 3586;
+    results.push({
+      id: "ISOL-01",
+      area: "CALCULATION",
+      check: "2025 cycle (2023-24) never reads 2026 cycle data",
+      expected: "NT=3780, NE=3586",
+      actual: `NT=${isolatedInputs.studentStats.approvedIntake}, NE=${isolatedInputs.studentStats.enrolledStudents}`,
+      category: isoPass ? "CORRECT" : "WRONG",
+    });
+  } finally {
+    await DcsSubmission.deleteOne({ _id: temp2026._id });
+  }
 
   // Reindex cycle-2025 with DcsSubmission + static methodology chunks
   await RagChunk.deleteMany({ cycleId: "cycle-2025" });

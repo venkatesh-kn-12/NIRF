@@ -77,9 +77,15 @@ async function applySectionToModels(
       if (!srNo) continue;
       const facultyId = `DCS-${irId}-${srNo}`;
       const assoc = String(row.associationType || "").toLowerCase();
-      const employmentType = assoc.includes("regular") ? "PERMANENT" : "CONTRACT";
+      const employmentType = assoc.includes("visiting")
+        ? "VISITING"
+        : assoc.includes("adjunct")
+        ? "ADJUNCT"
+        : assoc.includes("regular")
+        ? "PERMANENT"
+        : "CONTRACT";
       const qual = String(row.qualification || "");
-      const phdStatus = qual.toLowerCase().includes("ph") ? "AWARDED" : "NOT_APPLICABLE";
+      const phdStatus = /\bph\.?\s*d\b/i.test(qual) ? "AWARDED" : "NOT_APPLICABLE";
       const expYears = Number(((Number(row.experienceMonths || 0)) / 12).toFixed(2));
       const leavingRaw = String(row.leavingDate || "").trim();
       const leavingDate = leavingRaw && leavingRaw !== "-" ? parseDcsDate(leavingRaw) : null;

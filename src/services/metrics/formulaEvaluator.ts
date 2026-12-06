@@ -99,9 +99,10 @@ function evaluateMetricCore(
 
     case "FSR": {
       const { regularFacultyCount } = inputs.facultyStats;
-      // N = NT (enrolled UG/PG) + NP (doctoral students enrolled) per NIRF methodology
-      const { enrolledStudents, phdEnrolled } = inputs.studentStats;
-      const N = enrolledStudents + phdEnrolled;
+      // N = NT (total sanctioned intake) + NP (doctoral students enrolled) per NIRF methodology PDF p.6
+      const { approvedIntake, enrolledStudents, phdEnrolled } = inputs.studentStats;
+      const NT = approvedIntake > 0 ? approvedIntake : enrolledStudents;
+      const N = NT + phdEnrolled;
       const maxMarks = 30;
 
       if (N <= 0 || regularFacultyCount <= 0) {
@@ -120,9 +121,9 @@ function evaluateMetricCore(
               formula: "FSR = 30 × [15 × (F / N)]; N = NT + NP",
               steps: [
                 { step: "Regular Faculty (F)", expression: `Count = ${regularFacultyCount}`, value: regularFacultyCount },
-                { step: "Total Students N = NT + NP", expression: `${enrolledStudents} + ${phdEnrolled}`, value: N },
+                { step: "Total Students N = NT + NP", expression: `${NT} + ${phdEnrolled}`, value: N },
               ],
-              notes: "Requires approved full-time regular faculty and enrolled students.",
+              notes: "Requires approved full-time regular faculty and sanctioned intake.",
             },
           },
         };
@@ -154,7 +155,7 @@ function evaluateMetricCore(
           trace: {
             formula: "FSR = 30 × [15 × (F / N)]; N = NT + NP",
             steps: [
-              { step: "Total Students N = NT + NP", expression: `${enrolledStudents} + ${phdEnrolled} = ${N}`, value: N },
+              { step: "Total Students N = NT + NP", expression: `${NT} + ${phdEnrolled} = ${N}`, value: N },
               { step: "Ratio F / N", expression: `${regularFacultyCount} / ${N}`, value: round2(ratio) },
               { step: "Multiplier 15 × (F/N)", expression: `15 × ${round2(ratio)}`, value: round2(15 * ratio) },
               { step: "Computed FSR", expression: `30 × ${round2(15 * ratio)} (capped at 30)`, value: rawScore },
@@ -167,7 +168,8 @@ function evaluateMetricCore(
 
     case "FQE": {
       const { regularFacultyCount, phdFacultyCount, expUpTo8, exp8To15, expAbove15 } = inputs.facultyStats;
-      const { enrolledStudents } = inputs.studentStats;
+      const { approvedIntake, enrolledStudents, phdEnrolled } = inputs.studentStats;
+      const studentDenom = (approvedIntake > 0 ? approvedIntake : enrolledStudents) + phdEnrolled;
       const maxMarks = 20;
 
       if (regularFacultyCount <= 0) {
@@ -192,7 +194,7 @@ function evaluateMetricCore(
       }
 
       // FQ: Faculty Qualification
-      const requiredFaculty = Math.max(regularFacultyCount, Math.ceil(enrolledStudents / 15));
+      const requiredFaculty = Math.max(regularFacultyCount, Math.ceil(studentDenom / 15));
       const FRA = round2((phdFacultyCount / requiredFaculty) * 100);
       const FQ = FRA >= 95 ? 10 : round2(10 * (FRA / 95));
 

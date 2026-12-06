@@ -445,16 +445,19 @@ export async function resolveApprovedMetricInputs(
         ineligibleFacultyCount++;
       }
 
-      if (f.phdStatus === "AWARDED" || qual.includes("PH.D") || qual.includes("PHD")) {
-        phdFacultyCount++;
+      // Exclude Visiting/Adjunct faculty from FQE (PhD & Experience) and WD (Women Faculty)
+      if (isRegular) {
+        if (/\bph\.?\s*d\b/i.test(qual) || f.phdStatus === "AWARDED") {
+          phdFacultyCount++;
+        }
+
+        const exp = f.experienceYears || 0;
+        if (exp <= 8) expUpTo8++;
+        else if (exp <= 15) exp8To15++;
+        else expAbove15++;
+
+        if ((f as any).gender === "FEMALE") womenFacultyCount++;
       }
-
-      const exp = f.experienceYears || 0;
-      if (exp <= 8) expUpTo8++;
-      else if (exp <= 15) exp8To15++;
-      else expAbove15++;
-
-      if ((f as any).gender === "FEMALE") womenFacultyCount++;
     }
   }
 
@@ -1274,10 +1277,10 @@ export async function resolveApprovedMetricInputs(
     },
   };
 
-  // Institution-mode DCS Aggregate Fallback (never combined with row-level data for the same metric)
+  // Institution-mode DCS Aggregate Fallback (strictly cycle-scoped; never combined with row-level data for the same metric)
   const dcsCycleId = `cycle-${Number(academicYear.slice(0, 4)) + 2}`;
   const approvedDcs = await DcsSubmission.findOne({
-    $or: [{ cycleId: dcsCycleId }, { academicYear: `AY ${academicYear}` }],
+    cycleId: dcsCycleId,
     status: "APPROVED",
   })
     .sort({ createdAt: -1 })
@@ -1288,6 +1291,27 @@ export async function resolveApprovedMetricInputs(
     for (const s of approvedDcs.sections) {
       if (s.approvalStatus === "APPROVED") {
         secMap.set(s.key, s.value || {});
+      }
+    }
+
+    // 0. Sanctioned Intake (NT = sum of ALL listed sanctioned intake years UG + PG in DCS) & PhD Pursuing (Np)
+    const intakeSec = secMap.get("sanctionedIntake");
+    if (intakeSec && intakeSec.byYear) {
+      const allYearsSum = Object.values(intakeSec.byYear as Record<string, number>).reduce(
+        (acc, v) => acc + Number(v || 0),
+        0
+      );
+      if (allYearsSum > 0) {
+        out.studentStats.approvedIntake = allYearsSum;
+        out.dcsAggregateMetrics!.push("NT");
+      }
+    }
+
+    const phdPursuingSec = secMap.get("phdDetails");
+    if (out.studentStats.phdEnrolled === 0 && phdPursuingSec?.pursuing) {
+      const np = Number(phdPursuingSec.pursuing.fullTime || 0) + Number(phdPursuingSec.pursuing.partTime || 0);
+      if (np > 0) {
+        out.studentStats.phdEnrolled = np;
       }
     }
 
@@ -1345,13 +1369,14 @@ export async function resolveApprovedMetricInputs(
       const salaries: number[] = [];
 
       for (const [yr, row] of years) {
-        totalGrad += Number(row.graduating || 0);
+        const grad = Number(row.graduating || 0);
+        const fyIntake = Number(row.firstYearIntake || 0);
+        totalGrad += grad;
         totalPlaced += Number(row.placed || 0);
         totalHs += Number(row.higherStudies || 0);
-        const ugIntake = Number(row.ugFirstYearIntake || 0);
-        const ugGrad = Number(row.ugGraduating || 0);
-        if (ugIntake > 0) {
-          ugRates.push((ugGrad / ugIntake) * 100);
+        // GUE uses UG + PG (same cohort scope as GPH)
+        if (fyIntake > 0) {
+          ugRates.push((grad / fyIntake) * 100);
         }
         if (Number(row.medianSalary || 0) > 0) {
           salaries.push(Number(row.medianSalary));
