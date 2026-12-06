@@ -280,13 +280,14 @@ async function run() {
   });
 
   const fqeScore = Number(byCode.FQE?.result?.rawScore ?? 0);
+  const expectedFqe = 13.19; // Independent calculation from raw DB: FRA=90/240=37.5% -> FQ=3.9474; E=(65,85,61)/211 -> FE=9.2417; Total=13.1891
   results.push({
     id: "CALC-08",
     area: "CALCULATION",
-    check: "FQE (Faculty Qualification & Experience)",
-    expected: "~13.3 - 14.5 / 20",
-    actual: `${fqeScore.toFixed(2)} / 20`,
-    category: byCode.FQE?.status === "COMPUTED" && fqeScore > 12 ? "CORRECT" : "WRONG",
+    check: "FQE (Faculty Qualification & Experience, tol 0.05)",
+    expected: `${expectedFqe.toFixed(2)} / 20`,
+    actual: `${fqeScore.toFixed(2)} / 20 (diff=${Math.abs(fqeScore - expectedFqe).toFixed(4)})`,
+    category: byCode.FQE?.status === "COMPUTED" && Math.abs(fqeScore - expectedFqe) <= 0.05 ? "CORRECT" : "WRONG",
   });
 
   // Reindex cycle-2025 with DcsSubmission + static methodology chunks
