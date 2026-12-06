@@ -1,0 +1,112 @@
+[
+  {
+    "year": 2016,
+    "url": "https://www.nirfindia.org/Rankings/2016/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2016/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 181457,
+    "sha256": "0509c95535bfd61f893c00279ac12d0f2464126d1cc606167e4e83138b815ba8",
+    "file": "research/data/raw/2016_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2017,
+    "url": "https://www.nirfindia.org/Rankings/2017/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2017/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 185796,
+    "sha256": "337a7d58a0a27343d8c7b64e984eb65e8afb104d7cbb58e50133edd236cc0163",
+    "file": "research/data/raw/2017_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2018,
+    "url": "https://www.nirfindia.org/Rankings/2018/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2018/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 658401,
+    "sha256": "2415da0fa3ed0f3ec5e119ee1253cd838574c58f6e69f70405dbe910d83ad1d9",
+    "file": "research/data/raw/2018_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2019,
+    "url": "https://www.nirfindia.org/Rankings/2019/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2019/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 237666,
+    "sha256": "7318d65dcc9dc5c3858527fbd7f1d957061acfe362f59bad1bc9f632c20c0787",
+    "file": "research/data/raw/2019_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2020,
+    "url": "https://www.nirfindia.org/Rankings/2020/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2020/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 186211,
+    "sha256": "2c49c766acbbc0c7c6ace959b74260a87e80cc8104ac3f308d4ffe6bdebe9600",
+    "file": "research/data/raw/2020_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2021,
+    "url": "https://www.nirfindia.org/Rankings/2021/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2021/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 216823,
+    "sha256": "ce0b62a24a19fa2494630c86fed2493db2a3dcaf39bd641384667a841cd82b8b",
+    "file": "research/data/raw/2021_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2022,
+    "url": "https://www.nirfindia.org/Rankings/2022/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2022/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 217799,
+    "sha256": "674f3925a29620ca65f4ac04b17ac137be8a61e380824ca882ef68c33a50cd24",
+    "file": "research/data/raw/2022_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2023,
+    "url": "https://www.nirfindia.org/Rankings/2023/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2023/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 113236,
+    "sha256": "552e84914438d9c3d237f9bac3a843fc0edcf12868e1450d7f85958171c0b985",
+    "file": "research/data/raw/2023_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2024,
+    "url": "https://www.nirfindia.org/Rankings/2024/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2024/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 113312,
+    "sha256": "2d91cadbe7f5eb758ada53d6befc6bcdc6196313699bcb0fc96082bd91cd1dc3",
+    "file": "research/data/raw/2024_EngineeringRanking.html",
+    "ok": true
+  },
+  {
+    "year": 2025,
+    "url": "https://www.nirfindia.org/Rankings/2025/EngineeringRanking.html",
+    "finalUrl": "https://www.nirfindia.org/Rankings/2025/EngineeringRanking.html",
+    "status": 200,
+    "redirected": false,
+    "bytes": 110459,
+    "sha256": "a7e29ec5af1d7e365b60126de8233d76e315f2a8f8b34725acaac639aa830727",
+    "file": "research/data/raw/2025_EngineeringRanking.html",
+    "ok": true
+  }
+]
